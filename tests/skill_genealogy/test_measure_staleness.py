@@ -257,6 +257,13 @@ def test_count_versions_behind_edges():
 def test_state_order():
     assert classify_copy_state(2, 236, True, 30, copy_removed=True) == "removed"
     assert classify_copy_state(None, None, False, 30) == "unknown"
+    # A copy that holds no version is placed by why it holds none.
+    assert classify_copy_state(None, None, False, 30, held_basis="no_overlap") == "diverged"
+    before = classify_copy_state(None, None, False, 30, held_basis="copied_before_release")
+    assert before == "predates_registry"
+    assert classify_copy_state(None, None, False, 30, held_basis="no_text") == "unknown"
+    # Removed and orphaned still come first.
+    assert classify_copy_state(None, None, True, 30, held_basis="no_overlap") == "orphaned"
     assert classify_copy_state(0, None, False, 30) == "up_to_date"
     assert classify_copy_state(1, None, False, 30) == "behind"
 
@@ -316,3 +323,44 @@ def test_text_keeps_its_most_severe_state():
     frame = pd.DataFrame({"copy_state": ["up_to_date", "removed", "stale", "up_to_date"]})
     states = text_states(frame, pd.Series(["a", "a", "b", "c"]))
     assert states.to_dict() == {"a": "removed", "b": "stale", "c": "up_to_date"}
+
+
+# A45b time lag
+
+
+def test_time_lag_counts_release_dates_not_the_as_of_date():
+    row = _measure()
+    # Held v1 (2026-01-10), newest v3 (2026-05-15): 125 days, whatever the as-of date.
+    assert row["time_lag_days"] == 125
+    assert row["days_stale"] == 236
+    later = _measure(as_of_date=day("2027-06-01"))
+    assert later["time_lag_days"] == 125
+    assert later["days_stale"] > row["days_stale"]
+
+
+def test_time_lag_takes_the_package_when_only_the_package_is_behind():
+    row = _measure(held_seq=3, package_held_seq=3, package_basis="measured")
+    # Text current (lag 0); package 3 (2026-05-15) behind package 4 (2026-06-01).
+    assert row["time_lag_days"] == 17
+
+
+def test_time_lag_is_zero_up_to_date_and_none_without_a_held_version():
+    assert _measure(held_seq=3)["time_lag_days"] == 0
+    assert _measure(held_seq=None, held_basis="no_overlap")["time_lag_days"] is None
+    # A measured package does not give a copy with no held text a lag.
+    no_text = _measure(held_seq=None, held_basis="no_overlap", package_held_seq=4,
+                       package_basis="measured")  # fmt: skip
+    assert no_text["time_lag_days"] is None
+
+
+def test_stale_is_set_by_the_time_lag_not_days_stale():
+    # Time lag 125, days stale 236: a 200-day cutoff sits between them.
+    row = _measure(stale_after_days=200)
+    assert row["days_stale"] == 236
+    assert row["copy_state"] == "behind"
+    # A later as-of date grows days stale but not the time lag, so the state holds.
+    later = _measure(stale_after_days=200, as_of_date=day("2027-06-01"))
+    assert later["copy_state"] == "behind"
+    # Only the package behind, by 17 days: behind, not stale, at 30 days.
+    package_only = _measure(held_seq=3, package_held_seq=3, package_basis="measured")
+    assert package_only["copy_state"] == "behind"

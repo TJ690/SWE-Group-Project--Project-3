@@ -174,8 +174,22 @@ BOILERPLATE_MIN_WORDS = 3
 SUBSTANTIVE_BODY_CHANGE_PCT = 5
 # A13: a registry section is "kept" at or above this share of unchanged lines. 0 means removed.
 SECTION_KEPT_MIN_SHARE = 0.9
-# Same as rq2.grace_days.
+# A47: a behind copy whose time lag exceeds this is stale. Same as rq2.grace_days.
 STALE_AFTER_DAYS = 30
+
+# Stage 11 (G23): stale cutoffs (days of time lag) of the sensitivity table. The
+# state depends only on saved columns, so these need no stage 10 rerun.
+SUMMARY_STALE_CUTOFFS: tuple[int, ...] = (30, 60, 90, 180)
+# Stage 11: rows of the "largest families" tables, and languages named in the
+# language table (the rest are "other").
+SUMMARY_TOP_FAMILIES = 20
+SUMMARY_TOP_LANGUAGES = 10
+# Stage 11: the old 31- and 100-registry genealogy outputs, read only for the
+# side-by-side table when they are on disk; never written.
+OLD_GENEALOGY_DIRS: dict[str, Path] = {
+    "31": REPO_ROOT / "src" / "data" / "genealogy",
+    "100": REPO_ROOT / "src" / "data" / "genealogy_100" / "genealogy",
+}
 # Stage 10 as-of date (rule 2): the first day any registry history was mined (stage 3).
 # The first 3,566 registries were mined on 2026-11-02, the rest on 2026-11-06 and
 # 2026-11-07. A registry's snapshot is the later of this day and its newest commit,

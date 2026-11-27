@@ -5,7 +5,8 @@ still holds (algorithm A44), how many later releases it missed up to an as-of
 date and since when (A45), the registry package version its folder holds and
 the later packages it missed (A46), what the missed updates touched (commands,
 network, scripts, script risk flags), and a state: ``up_to_date``, ``behind``,
-``stale``, ``orphaned``, ``removed`` or ``unknown`` (A47). The copy's own history
+``stale``, ``orphaned``, ``removed``, ``diverged``, ``predates_registry`` or
+``unknown`` (A47). The copy's own history
 gives its sync events: when it first took a registry version, later updates and
 downgrades, and how long after the release each came (A48). A state describes
 the files; it does not say who maintains the copy or why.
@@ -73,7 +74,7 @@ STALENESS_COLUMNS = [
     "as_of_date", "as_of_basis", "latest_seq",
     "skill_md_versions_behind", "first_missed_release",
     "package_held_seq", "package_basis", "package_versions_behind", "first_missed_package",
-    "missed_script_updates", "days_stale",
+    "missed_script_updates", "days_stale", "time_lag_days",
     "missed_substantive", "missed_commands", "missed_network", "missed_scripts", "missed_risky",
     "stopped_changing_at", "copied_before_release", "registry_removed", "days_since_removed",
     "copy_state", "stale_after_days",
@@ -84,7 +85,15 @@ SYNC_EVENT_COLUMNS = [
 ]  # fmt: skip
 # A47: every state a copy can have, from least to most severe. A text held by
 # several files is reported with its most severe state.
-COPY_STATES = ("up_to_date", "unknown", "removed", "orphaned", "behind", "stale")
+COPY_STATES = (
+    "up_to_date", "unknown", "predates_registry", "diverged", "removed", "orphaned", "behind",
+    "stale",
+)  # fmt: skip
+# A47: the state of a copy that holds no version, by why it holds none (A44).
+NO_HELD_VERSION_STATES = {
+    "copied_before_release": "predates_registry",
+    "no_overlap": "diverged",
+}
 EVENT_KINDS = ("copy", "update", "downgrade")
 # Where a copy's package lag comes from (A46).
 PACKAGE_BASES = ("measured", "files_not_kept", "no_folder", "no_package")
@@ -539,6 +548,27 @@ def latest_version_by(versions: list[dict], as_of_date: object) -> int | None:
     return int(versions[end - 1]["version_seq"]) if end else None
 
 
+# Algorithm A45b, see docs/skill_genealogy/code_flow/16_staleness.md
+def time_lag_days(held_release: object, latest_release: object) -> int | None:
+    """Technical time lag: days from the held release to the newest release.
+
+    The newest release is the newest one by the as-of date, so the lag needs no
+    "today": it depends only on the registry's release dates (Zerouali et al.'s
+    time lag of a used package version). 0 when the copy holds the newest
+    release; never negative (a copy can hold a text the registry released
+    after the as-of date). None when there is no held release.
+
+    >>> time_lag_days("2026-01-10", "2026-04-01")
+    81
+    >>> time_lag_days("2026-04-01", "2026-01-10")
+    0
+    >>> time_lag_days(None, "2026-04-01") is None
+    True
+    """
+    days = days_between(latest_release, held_release)
+    return None if days is None else max(days, 0)
+
+
 # Step 4: the package a copy's folder holds
 
 
@@ -747,35 +777,44 @@ def find_missed_updates(
 # Algorithm A47, see docs/skill_genealogy/code_flow/16_staleness.md
 def classify_copy_state(
     versions_behind: int | None,
-    days_stale: int | None,
+    time_lag: int | None,
     registry_removed: bool,
     stale_after_days: int,
     copy_removed: bool = False,
+    held_basis: str | None = None,
 ) -> str:
     """The state of a copy, checked in this order.
 
     ``removed``: the copy was deleted in its own repo. ``orphaned``: the
-    registry removed the skill by the as-of date. ``unknown``: no held version
-    (``versions_behind`` is None). ``up_to_date``: nothing missed, text or
-    package. ``stale``: behind for more than ``stale_after_days`` days.
-    ``behind`` otherwise.
+    registry removed the skill by the as-of date. When the copy holds no
+    version (``versions_behind`` is None), its ``held_basis`` (A44) says why:
+    ``predates_registry`` when its text is dated before every release of the
+    lineage (``copied_before_release``), ``diverged`` when it was linked as a
+    copy but its current text shares no shingle with any version
+    (``no_overlap``), ``unknown`` otherwise (no text to compare).
+    ``up_to_date``: nothing missed, text or package. ``stale``: behind, and
+    the held content's time lag (A45b) is more than ``stale_after_days`` days.
+    ``behind`` otherwise. The time lag uses release dates only, so the state
+    does not move with the as-of date.
 
-    >>> classify_copy_state(2, 236, False, 30)
+    >>> classify_copy_state(2, 125, False, 30)
     'stale'
-    >>> classify_copy_state(2, 236, False, 400)
+    >>> classify_copy_state(2, 125, False, 400)
     'behind'
     >>> classify_copy_state(0, None, True, 30)
     'orphaned'
+    >>> classify_copy_state(None, None, False, 30, held_basis="no_overlap")
+    'diverged'
     """
     if copy_removed:
         return "removed"
     if registry_removed:
         return "orphaned"
     if versions_behind is None:
-        return "unknown"
+        return NO_HELD_VERSION_STATES.get(str(held_basis), "unknown")
     if versions_behind == 0:
         return "up_to_date"
-    if days_stale is not None and days_stale > stale_after_days:
+    if time_lag is not None and time_lag > stale_after_days:
         return "stale"
     return "behind"
 
@@ -884,7 +923,10 @@ def measure_copy(
     ``package_basis``), ``as_of_date``, ``removed`` and the lineage's
     ``registry_removed``/``removed_at``. ``text_changes`` maps a version number
     to its ``lineage_changes`` row. ``days_stale`` counts from the first missed
-    release of the text or, when earlier, of the package.
+    release of the text or, when earlier, of the package, up to the as-of date.
+    ``time_lag_days`` (A45b) is the larger of the text's and the package's time
+    lag; it uses release dates only, not the as-of date, and sets ``stale``
+    (A47). ``days_stale`` is kept for the time-to-update analysis.
     """
     as_of = _timestamp(copy["as_of_date"])
     held_seq = copy.get("held_seq")
@@ -903,11 +945,20 @@ def measure_copy(
         text_behind, first_text = count_versions_behind(held["version_seq"], as_of, versions)
         missed_seqs = range(held["version_seq"] + 1, held["version_seq"] + 1 + text_behind)
         missed_text = [text_changes[seq] for seq in missed_seqs if seq in text_changes]
-    package_behind, first_package, missed_scripts = _package_lag(
+    package_behind, first_package, missed_scripts, package_lag = _package_lag(
         copy, packages, script_deltas, as_of
     )
+    text_lag = None
+    if held is not None:
+        latest_seq = row["latest_seq"]
+        latest = held if latest_seq is None else next(
+            (v for v in versions if v["version_seq"] == latest_seq), held)  # fmt: skip
+        text_lag = time_lag_days(held["release_date"], latest["release_date"])
+    # No held text version (predates_registry, diverged): no time lag either.
+    lags = [] if held is None else [lag for lag in (text_lag, package_lag) if lag is not None]
     firsts = [day for day in (first_text, first_package) if day is not None]
     days_stale = days_between(as_of, min(firsts)) if firsts else None
+    time_lag = max(lags) if lags else None
     behind = None if text_behind is None else text_behind + (package_behind or 0)
     removed_at = _timestamp(copy.get("removed_at"))
     orphaned = _flag(copy.get("registry_removed")) and (
@@ -920,11 +971,17 @@ def measure_copy(
             "package_versions_behind": package_behind,
             "first_missed_package": first_package,
             "days_stale": days_stale,
+            "time_lag_days": time_lag,
             **find_missed_updates(missed_text, missed_scripts),
             "registry_removed": orphaned,
             "days_since_removed": days_between(as_of, removed_at) if orphaned else None,
             "copy_state": classify_copy_state(
-                behind, days_stale, orphaned, stale_after_days, _flag(copy.get("removed"))
+                behind,
+                time_lag,
+                orphaned,
+                stale_after_days,
+                _flag(copy.get("removed")),
+                copy.get("held_basis"),
             ),
             "stale_after_days": stale_after_days,
         }
@@ -939,14 +996,18 @@ def _package_lag(
     packages: list[dict],
     script_deltas: Mapping[tuple[str, int], Mapping[str, object]],
     as_of: pd.Timestamp | None,
-) -> tuple[int | None, pd.Timestamp | None, list[Mapping[str, object]]]:
-    """Package versions after the held one up to the as-of date: count, first, script changes."""
+) -> tuple[int | None, pd.Timestamp | None, list[Mapping[str, object]], int | None]:
+    """Package versions after the held one up to the as-of date.
+
+    Returns the count, the first one's date, their script changes and the time
+    lag from the held package to the newest one (A45b).
+    """
     held_seq = copy.get("package_held_seq")
     if copy.get("package_basis") != "measured" or held_seq is None or pd.isna(held_seq):
-        return None, None, []
+        return None, None, [], None
     held = next((package for package in packages if package["seq"] == int(held_seq)), None)
     if held is None:
-        return None, None, []
+        return None, None, [], None
     later = [
         package for package in packages
         if package["seq"] > held["seq"] and (as_of is None or package["commit_date"] <= as_of)
@@ -956,7 +1017,8 @@ def _package_lag(
                           {"scripts_added": 0, "risk_changed": False})  # fmt: skip
         for package in later if package["changed_scripts"]
     ]  # fmt: skip
-    return len(later), (later[0]["commit_date"] if later else None), scripts
+    lag = time_lag_days(held["commit_date"], later[-1]["commit_date"]) if later else 0
+    return len(later), (later[0]["commit_date"] if later else None), scripts, lag
 
 
 # Reading inputs
@@ -1307,7 +1369,7 @@ def measure_all_copies(
     )
     for column in ("held_seq", "latest_seq", "skill_md_versions_behind", "package_held_seq",
                    "package_versions_behind", "missed_script_updates", "days_stale",
-                   "days_since_removed"):  # fmt: skip
+                   "time_lag_days", "days_since_removed"):  # fmt: skip
         frame[column] = pd.to_numeric(frame[column], errors="coerce").astype("Int64")
     for column in ("held_release_date", "first_missed_release", "first_missed_package",
                    "stopped_changing_at", "as_of_date"):  # fmt: skip
@@ -1357,6 +1419,14 @@ def summary_numbers(staleness: pd.DataFrame, events: pd.DataFrame) -> dict[str, 
         float(exact["days_stale"].median()) if len(exact) else None
     )
     behind = staleness["copy_state"].isin(["behind", "stale"])
+    lagging = staleness.loc[behind & staleness["time_lag_days"].notna(), "time_lag_days"]
+    numbers["time lag days of behind/stale copies (median, p90)"] = (
+        (float(lagging.median()), float(lagging.quantile(0.9))) if len(lagging) else None
+    )
+    waiting = staleness.loc[behind & staleness["days_stale"].notna(), "days_stale"]
+    numbers["days stale of behind/stale copies (median, p90)"] = (
+        (float(waiting.median()), float(waiting.quantile(0.9))) if len(waiting) else None
+    )
     for name in ("missed_commands", "missed_network", "missed_scripts", "missed_script_updates"):
         numbers[f"behind with {name}"] = int((behind & (staleness[name].fillna(0) > 0)).sum())
     numbers["behind with missed_risky"] = int((behind & staleness["missed_risky"]).sum())
@@ -1388,7 +1458,7 @@ def main() -> None:
     parser = build_arg_parser("Measure how far each copy is behind its registry skill (stage 10).")
     parser.add_argument(
         "--stale-days", type=int, default=None,
-        help=f"days behind before a copy is stale (default {settings.STALE_AFTER_DAYS})",
+        help=f"time lag (days) above which a copy is stale (default {settings.STALE_AFTER_DAYS})",
     )  # fmt: skip
     args = parser.parse_args()
     stale_after_days = (
