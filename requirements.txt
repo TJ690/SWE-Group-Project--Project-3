@@ -1,5 +1,5 @@
 # Dependencies and their versions live in pyproject.toml. This file installs the
-# project from it with every optional group (data download, notebooks, tests),
-# so `pip install -r requirements.txt` and `pip install -e ".[data,notebook,dev]"`
+# project from it with every optional group (data download, notebooks, tests, app),
+# so `pip install -r requirements.txt` and `pip install -e ".[data,notebook,dev,app]"`
 # give the same environment.
--e .[data,notebook,dev]
+-e .[data,notebook,dev,app]

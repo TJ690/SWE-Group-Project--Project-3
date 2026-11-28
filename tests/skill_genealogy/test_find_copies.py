@@ -674,22 +674,26 @@ def write_copy_world(folder: Path) -> None:
 
     Registries a/reg and b/reg are sources; h/copier and w/weak are copiers.
     Lineage A (a/reg) has versions A#1 (blob ba1) and A#2 (ba2); B (b/reg)
-    re-hosts ba1 later; C (b/reg) is a 30-line skill.
+    re-hosts ba1 later; C (b/reg) is a 30-line skill. E (b/reg) has A's words
+    two lines at a time plus one line: the copy ``reword`` scores highest
+    against A (same words), fails A's line check and passes E's.
     """
     full = folder / "full"
     (full / "registry_history").mkdir(parents=True)
-    (full / "dataset_signatures").mkdir()
+    (full / "full_dataset_signatures").mkdir()
+    rejoined = [f"{A_LINES[i]} {A_LINES[i + 1]}" for i in range(0, 40, 2)]
     texts = {
         "ba1": skill(A_LINES),
         "ba2": skill(A2_LINES),
         "bc1": skill(text_lines("c", 30)),
+        "be1": skill(rejoined + text_lines("e", 1)),
     }
     dataset_texts = {
         "ba1": texts["ba1"],
         "near1": skill(A2_LINES[:39] + text_lines("n", 1)),
         "cont1": skill(text_lines("c", 30) + text_lines("cx", 60)),
         "clus1": skill(A_LINES[:25] + text_lines("u", 25)),
-        "reword": skill([f"{A_LINES[i]} {A_LINES[i + 1]}" for i in range(0, 40, 2)]),
+        "reword": skill(rejoined),
         "only_copier": skill(text_lines("v", 20)),
     }
     artifacts = [
@@ -717,11 +721,6 @@ def write_copy_world(folder: Path) -> None:
     pd.DataFrame({"full_name": ["x/app", "f/fork"], "is_fork": [0, 1]}).to_parquet(
         folder / "repos.parquet"
     )
-    cluster_rows = [(sha, 5, 0.8) for sha in ("ba1", "near1", "cont1", "clus1", "reword")]
-    pd.DataFrame(
-        cluster_rows + [("only_copier", 9, 0.6), ("ba1", 9, 0.6)],
-        columns=["file_sha", "cluster_id", "threshold"],
-    ).to_parquet(folder / "clusters.parquet")
     pd.DataFrame(
         [
             ("h/copier", "only_copier", "2026-04-01T10:00:00+02:00", "A", True),
@@ -743,33 +742,37 @@ def write_copy_world(folder: Path) -> None:
         }
     ).to_parquet(full / "registry_kinds.parquet")
     pd.DataFrame(
-        {"lineage_id": ["A", "B", "C"], "repo": ["a/reg", "b/reg", "b/reg"], "is_english": True}
+        {
+            "lineage_id": ["A", "B", "C", "E"],
+            "repo": ["a/reg", "b/reg", "b/reg", "b/reg"],
+            "is_english": True,
+        }
     ).to_parquet(full / "lineages.parquet")
     versions = pd.DataFrame(
         {
-            "lineage_id": ["A", "A", "B", "C"],
-            "version_seq": [1, 2, 1, 1],
-            "blob": ["ba1", "ba2", "ba1", "bc1"],
+            "lineage_id": ["A", "A", "B", "C", "E"],
+            "version_seq": [1, 2, 1, 1, 1],
+            "blob": ["ba1", "ba2", "ba1", "bc1", "be1"],
             "release_date": pd.to_datetime(
-                ["2026-01-01", "2026-02-01", "2026-03-01", "2026-01-15"], utc=True
+                ["2026-01-01", "2026-02-01", "2026-03-01", "2026-01-15", "2026-01-20"], utc=True
             ),
         }
     )
     versions.to_parquet(full / "lineage_versions.parquet")
-    pd.DataFrame({"lineage_id": ["A", "B", "C"], "root_lineage": ["A", "A", "C"]}).to_parquet(
-        full / "lineage_roots.parquet"
-    )
+    pd.DataFrame(
+        {"lineage_id": ["A", "B", "C", "E"], "root_lineage": ["A", "A", "C", "E"]}
+    ).to_parquet(full / "lineage_roots.parquet")
     version_ids = [f"{row.lineage_id}#{row.version_seq}" for row in versions.itertuples()]
     _ids, signatures, sizes = signed(
         {key: texts[blob] for key, blob in zip(version_ids, versions["blob"], strict=True)}
     )
     stage._write_signature_file(
-        full / "registry_signatures.npz", version_ids, signatures, sizes, 0, []
+        full / "full_registry_signatures.npz", version_ids, signatures, sizes, 0, []
     )
     english_texts = {sha: text for sha, text in dataset_texts.items()}
     ids, signatures, sizes = signed(dict(sorted(english_texts.items())))
     stage._write_signature_file(
-        full / "dataset_signatures" / "part_s00_c00000.npz", ids, signatures, sizes, 0, []
+        full / "full_dataset_signatures" / "part_s00_c00000.npz", ids, signatures, sizes, 0, []
     )
 
 
@@ -786,7 +789,6 @@ def copy_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(settings, "data_dir", data_dir)
     monkeypatch.setattr(settings, "ARTIFACTS_GLOB", str(tmp_path / "artifacts.parquet"))
     monkeypatch.setattr(settings, "REPOS_GLOB", str(tmp_path / "repos.parquet"))
-    monkeypatch.setattr(settings, "CLUSTERS_PATH", tmp_path / "clusters.parquet")
     return tmp_path
 
 
@@ -800,21 +802,23 @@ def test_copy_world_links_files_and_copier_pass(copy_world: Path) -> None:
     assert "ba2" not in links.index
     assert links.loc["near1", ["lineage_id", "version_seq", "link"]].tolist() == ["A", 2, "near"]
     assert links.loc["cont1", ["lineage_id", "link"]].tolist() == ["C", "near_contained"]
-    # Cluster: three linked texts vote A, one votes C; A's oldest linked version is A#1.
-    assert links.loc["clus1", ["lineage_id", "version_seq", "link"]].tolist() == ["A", 1, "cluster"]
-    assert pd.isna(links.loc["clus1", "jaccard"])
-    assert links.loc["clus1", "similarity_verified"] == pytest.approx(25 / 40)
-    assert "reword" not in links.index and "only_copier" not in links.index
+    # No cluster vote: half of A with 25 new lines is below every score.
+    assert "clus1" not in links.index and "only_copier" not in links.index
+    # Retry: A#1 scores highest but fails the line check; E passes and wins.
+    assert links.loc["reword", ["lineage_id", "link"]].tolist() == ["E", "near"]
+    assert links.loc["reword", "similarity_verified"] == pytest.approx(20 / 21)
     assert list(links.reset_index().columns) == list(stage.TEXT_LINK_COLUMNS)
 
     dropped = pd.read_parquet(full / "links_dropped.parquet")
-    assert dropped[["file_sha", "link", "reason"]].values.tolist() == [
-        ["reword", "near", "line_share_below_min"]
-    ]
+    assert list(dropped.columns) == list(stage.DROPPED_COLUMNS)
+    assert set(dropped["file_sha"]) == {"reword"}
+    assert set(dropped["lineage_id"]) <= {"A", "B"} and "A" in set(dropped["lineage_id"])
+    assert set(dropped["reason"]) == {"line_share_below_min"}
+    assert dropped.loc[dropped["lineage_id"] == "A", "try_rank"].min() == 1
 
     copies = pd.read_parquet(full / "copy_candidates.parquet").set_index("repo")
     # Files in a/reg (source) and h/copier (copier) are registry files, not copies.
-    assert sorted(copies.index) == ["a/other", "c/app", "f/fork", "x/app", "y/app", "z/app"]
+    assert sorted(copies.index) == ["a/other", "f/fork", "q/app", "x/app", "y/app", "z/app"]
     assert copies.loc["f/fork", "is_fork"] and not copies.loc["x/app", "is_fork"]
     assert copies.loc["a/other", "same_owner_as_registry"]
     assert not copies.loc["x/app", "same_owner_as_registry"]
@@ -822,12 +826,35 @@ def test_copy_world_links_files_and_copier_pass(copy_world: Path) -> None:
     assert list(copies.reset_index().columns) == list(stage.COPY_COLUMNS)
 
     seen = pd.read_parquet(full / "copier_seen.parquet").set_index("file_sha")
-    # ba1 is linked in Pass 1 and cont1's copier row is a delete: no Pass 2 row.
-    assert sorted(seen.index) == ["only_copier", "reword"]
+    # ba1 and reword are linked in Pass 1 and cont1's copier row is a delete.
+    assert sorted(seen.index) == ["only_copier"]
     only = seen.loc["only_copier"]
     assert only["copier_first_repo"] == "w/weak"
     assert only["copier_first_date"] == pd.Timestamp("2026-03-01T10:00:00", tz="UTC")
     assert list(only["copier_repos"]) == ["h/copier", "w/weak"]
     assert not only["weak_copiers_only"]
-    assert seen.loc["reword", "weak_copiers_only"]
     assert set(seen.index).isdisjoint(set(links.index))
+
+
+def test_one_line_stub_is_no_near_link():
+    """Two stub bodies ("Follow the instructions in workflow.md") are not a copy (G39)."""
+    kinds, _ = stage.link_kinds(np.array([1.0]), np.array([1.0]), np.array([1]))
+    assert kinds.tolist() == [""]
+    rows = pd.DataFrame({"file_sha": ["c"], "lineage_id": ["Stub"], "version_seq": [1],
+        "jaccard": [1.0], "containment": [1.0], "source_shingles": [1],
+        "release_date": pd.to_datetime(["2026-01-01"], utc=True)})
+    assert stage.choose_near_links(rows).empty
+
+
+def test_whole_skill_beats_fragment_inside_it():
+    """A piece fully inside (containment 1.0) loses to the whole skill (0.999) (G39)."""
+    rehost = pd.DataFrame({"lineage_id": ["N", "N"], "copied_from_lineage": ["Piece", "Whole"],
+        "copied_from_seq": [1, 1], "rehost_link": ["near_contained"] * 2,
+        "rehost_similarity": [1.0, 0.999], "rehost_jaccard": [0.1, 0.75],
+        "source_release_date": pd.to_datetime(["2025-01-01", "2026-01-01"], utc=True)})
+    assert stage.choose_rehost_sources(rehost)["copied_from_lineage"].tolist() == ["Whole"]
+    copies = pd.DataFrame({"file_sha": ["c", "c"], "lineage_id": ["Piece", "Whole"],
+        "version_seq": [1, 1], "agree": [13, 96], "jaccard": [0.1, 0.75],
+        "containment": [1.0, 0.999], "source_shingles": [100, 900],
+        "release_date": pd.to_datetime(["2025-01-01", "2026-01-01"], utc=True)})
+    assert stage.choose_contained_links(copies, set())["lineage_id"].tolist() == ["Whole"]

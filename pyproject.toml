@@ -31,6 +31,10 @@ notebook = [
     "ipykernel==7.3.0",
     "seaborn==0.13.2",
 ]
+app = [
+    "streamlit==1.67.0",
+    "pytz==2026.6",
+]
 dev = [
     "pytest==9.1.1",
     "pytest-cov==7.1.0",
