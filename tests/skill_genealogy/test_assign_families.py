@@ -178,17 +178,17 @@ def test_history_exact_takes_the_earliest_matching_row():
     assert links["version_seq"].tolist() == [1]
 
 
-def test_strongest_link_order_with_all_six_links():
-    kinds = ["cluster", "history_near", "near_contained", "near", "history_exact", "exact"]
+def test_strongest_link_order_with_all_five_links():
+    kinds = ["history_near", "near_contained", "near", "history_exact", "exact"]
     links = pd.DataFrame(
         {
-            "repo": ["a/r"] * 6,
-            "path": ["SKILL.md"] * 6,
+            "repo": ["a/r"] * 5,
+            "path": ["SKILL.md"] * 5,
             "lineage_id": [f"L{kind}" for kind in kinds],
-            "version_seq": [1] * 6,
-            "release_date": pd.to_datetime(["2026-01-01"] * 6, utc=True),
+            "version_seq": [1] * 5,
+            "release_date": pd.to_datetime(["2026-01-01"] * 5, utc=True),
             "link": kinds,
-            "link_similarity": [0.6, 0.9, 0.9, 0.9, 1.0, 1.0],
+            "link_similarity": [0.9, 0.9, 0.9, 1.0, 1.0],
         }
     )
     order = []
@@ -314,9 +314,9 @@ def test_folder_without_history_is_unknown_and_last_delete_is_removed():
 def family_connection() -> object:
     """DuckDB tables for ``build_text_families``.
 
-    Texts: ``linked`` (a copy of L), ``crawled`` (unlinked, held by a copier,
-    also in cluster 7), ``twin_a`` and ``twin_b`` (unlinked, cluster 7),
-    ``alone`` (unlinked, no cluster), ``regtext`` (only in the registry, v1 of L).
+    Texts: ``linked`` (a copy of L), ``crawled`` (unlinked, held by a copier),
+    ``twin_a`` and ``twin_b`` (unlinked near-duplicates), ``alone`` (unlinked),
+    ``regtext`` (only in the registry, v1 of L).
     """
     con = connect_duckdb()
     tables = {
@@ -353,13 +353,6 @@ def family_connection() -> object:
         "repos": pd.DataFrame({"full_name": ["fork/one"], "is_fork": [1]}),
         "registry_repos": pd.DataFrame({"repo": ["reg/one", "copier/one"]}),
         "copier_repos": pd.DataFrame({"repo": ["copier/one"]}),
-        "clusters": pd.DataFrame(
-            {
-                "file_sha": ["crawled", "twin_a", "twin_b", "alone"],
-                "cluster_id": [7, 7, 7, 9],
-                "threshold": [0.8] * 4,
-            }
-        ),
     }
     for name, frame in tables.items():
         stage._create_table(con, name, frame)
@@ -390,20 +383,69 @@ def test_family_kinds():
     ]
     assert families.loc["crawled", "family_kind"] == "copier_seen"
     assert families.loc["crawled", "family_id"] == "copier:crawled"
+    # Near-identical unlinked texts are no family of their own any more (G39).
     assert families.loc["twin_a", ["family_id", "family_kind"]].tolist() == [
-        "cluster:7",
-        "independent",
+        "none:twin_a",
+        "no_source",
     ]
     assert families.loc["alone", ["family_id", "family_kind"]].tolist() == [
-        "single:alone",
-        "singleton",
+        "none:alone",
+        "no_source",
     ]
+    assert set(families["family_kind"]) <= set(stage.FAMILY_KINDS)
     assert families.loc["regtext", ["family_id", "family_kind"]].tolist() == ["L", "source"]
     assert families.loc["regtext", "registry_self"]
     # Family L: 3 copy files + 1 registry file; without the fork and the
     # registry owner's own file, 2 files in 2 repos.
     assert families.loc["linked", ["files", "repos"]].tolist() == [4, 4]
     assert families.loc["linked", ["files_without_forks", "repos_without_forks"]].tolist() == [2, 2]
+
+
+def test_downloaded_file_without_a_text_link_is_added_unlinked():
+    """A stage 6 folder whose file stage 5c no longer links is read again (G39)."""
+    con = connect_duckdb()
+    tables = {
+        "artifacts": pd.DataFrame(
+            {
+                "repo_full_name": ["u/app", "u/app", "u/app", "reg/one"],
+                "path": ["a/SKILL.md", "b/SKILL.md", "c/SKILL.md", "b/SKILL.md"],
+                "file_sha": ["kept", "lost", "never", "lost"],
+            }
+        ),
+        "skill_language": pd.DataFrame(
+            {"file_sha": ["kept", "lost", "never"], "is_english": [True] * 3}
+        ),
+        "download_targets": pd.DataFrame(
+            {"repo": ["u/app", "u/app", "reg/one"], "skill_folder": ["a", "b", "b"]}
+        ),
+        "repos": pd.DataFrame({"full_name": ["u/app"], "is_fork": [0]}),
+        "registry_repos": pd.DataFrame({"repo": ["reg/one"]}),
+    }
+    for name, frame in tables.items():
+        stage._create_table(con, name, frame)
+    copies = pd.DataFrame(
+        {
+            "repo": ["u/app"],
+            "path": ["a/SKILL.md"],
+            "file_sha": ["kept"],
+            "lineage_id": ["L"],
+            "version_seq": [1],
+            "link": ["exact"],
+            "jaccard": [1.0],
+            "containment": [1.0],
+            "is_fork": [False],
+        }
+    )
+    both = stage.add_downloaded_files(con, copies).set_index("path")
+    # b was downloaded but has no text link; c was never downloaded; reg/one is a registry.
+    assert sorted(both.index) == ["a/SKILL.md", "b/SKILL.md"]
+    assert both.loc["b/SKILL.md", "file_sha"] == "lost"
+    assert pd.isna(both.loc["b/SKILL.md", "link"])
+    assert not both.loc["b/SKILL.md", "is_fork"]
+    # A file with no text link gives no text-link row; only a history link can win it.
+    assert stage.text_link_rows(both.reset_index(), registry_versions())["path"].tolist() == [
+        "a/SKILL.md"
+    ]
 
 
 # A34b: copier result
@@ -423,7 +465,7 @@ def test_copier_result_by_day():
 def test_history_link_counts_per_link_and_source():
     files = pd.DataFrame(
         {
-            "link": ["cluster", "history_near", "exact", "exact"],
+            "link": ["near_contained", "history_near", "exact", "exact"],
             "history_source": ["copied", "copied", "none", "copied"],
         }
     )
@@ -431,8 +473,8 @@ def test_history_link_counts_per_link_and_source():
     assert counts.values.tolist() == [
         ["exact", "copied", 1],
         ["exact", "none", 1],
+        ["near_contained", "copied", 1],
         ["history_near", "copied", 1],
-        ["cluster", "copied", 1],
     ]
 
 

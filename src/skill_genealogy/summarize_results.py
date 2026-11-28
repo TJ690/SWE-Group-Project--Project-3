@@ -86,12 +86,12 @@ BUILDERS = {
 # Every CSV main writes; compare_old_genealogy is optional and not listed.
 TABLE_NAMES = (
     "rq1_arrival_groups", "rq1_top_families_chosen", "rq1_family_kinds", "rq1_family_sizes",
-    "rq1_top_families", "rq1_registry_original_vs_rehosted",
+    "rq1_top_families", "rq1_registry_original_vs_rehosted", "rq1_presence",
     "rq2_change_states", "rq2_customisation", "rq2_change_profile", "rq2_folder_changes",
     "rq2_risky_scripts",
     "rq3_copy_states", "rq3_missed_risky", "rq3_sync_events", "rq3_stale_cutoffs",
     "scope_language", "scope_registries", "scope_link_recall", "scope_copier_seen",
-    "sensitivity_weak_copiers",
+    "sensitivity_weak_copiers", "sensitivity_population",
 )  # fmt: skip
 
 
@@ -112,11 +112,50 @@ def read_inputs(dev: bool) -> dict[str, Path]:
     return paths
 
 
+# Stage 9 and 10 tables with one row (or more) per copy file. RQ2 and RQ3 read
+# them through views that keep only present copies (see open_views); the full
+# tables stay readable as ``<name>_all``.
+PER_COPY_INPUTS = (
+    "copy_changes",
+    "copy_version_folder_summary",
+    "copy_folder_changes",
+    "copy_staleness",
+    "sync_events",
+)
+
+
 def open_views(paths: dict[str, Path]) -> duckdb.DuckDBPyConnection:
-    """A DuckDB connection with one view per input, named as in ``paths``."""
+    """A DuckDB connection with one view per input, named as in ``paths``.
+
+    RQ1 counts every copy file. RQ2 and RQ3 count only copies that still exist
+    and were measured from their own history (``copy_files.presence =
+    'present'``): copies in deleted repos or folders, and in repos stage 6
+    could not clone (the 3 crawler mirrors, errors), are left out. So each
+    view in ``PER_COPY_INPUTS`` keeps present copies only, and the unfiltered
+    table is ``<name>_all``. A ``copy_files`` without ``presence`` (built
+    before G39) keeps every copy.
+    """
     con = connect_duckdb()
     for name, path in paths.items():
-        con.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet('{path}')")
+        view = f"{name}_all" if name in PER_COPY_INPUTS else name
+        con.execute(f"CREATE VIEW {view} AS SELECT * FROM read_parquet('{path}')")
+    if "copy_files" in paths:
+        columns = {row[0] for row in con.execute("DESCRIBE copy_files").fetchall()}
+        if "presence" not in columns:
+            con.execute(
+                "CREATE OR REPLACE VIEW copy_files AS SELECT *, 'present' AS presence "
+                f"FROM read_parquet('{paths['copy_files']}')"
+            )
+        con.execute(
+            "CREATE VIEW present_copies AS "
+            "SELECT DISTINCT repo, path FROM copy_files WHERE presence = 'present'"
+        )
+        for name in PER_COPY_INPUTS:
+            if name in paths:
+                con.execute(
+                    f"CREATE VIEW {name} AS SELECT * FROM {name}_all "
+                    "SEMI JOIN present_copies USING (repo, path)"
+                )
     return con
 
 
@@ -134,13 +173,17 @@ def _query(con: duckdb.DuckDBPyConnection, sql: str) -> pd.DataFrame:
 # Query Q11.1, see code_flow/17_summary_tables.md
 ARRIVAL_GROUPS_SQL = f"""
 SELECT arrival_group, folders, files, repos, arrived_in_first_commit,
-    arrived_in_first_commit / files AS share_first_commit, removed, removed / files AS share_removed
+    arrived_in_first_commit / files AS share_first_commit, removed,
+    removed / files AS share_removed, files_present, repos_present,
+    files_present / files AS share_files_present
 FROM (
     SELECT {ARRIVAL} AS arrival_group,
         count(DISTINCT repo || '/' || regexp_replace(path, '/?[^/]*$', '')) AS folders,
         count(*) AS files, count(DISTINCT repo) AS repos,
         count(*) FILTER (WHERE arrival_in_first_commit) AS arrived_in_first_commit,
-        count(*) FILTER (WHERE removed) AS removed
+        count(*) FILTER (WHERE removed) AS removed,
+        count(*) FILTER (WHERE presence = 'present') AS files_present,
+        count(DISTINCT repo) FILTER (WHERE presence = 'present') AS repos_present
     FROM copy_files GROUP BY GROUPING SETS ((arrival_group), ())
 )
 ORDER BY {ARRIVAL_ORDER}
@@ -152,7 +195,9 @@ SELECT root_lineage AS family_id,
     count(*) FILTER (WHERE arrival_group = 'chosen') AS chosen_copies,
     count(DISTINCT repo) FILTER (WHERE arrival_group = 'chosen') AS chosen_repos,
     count(*) AS copy_files, count(DISTINCT repo) AS repos,
-    count(*) FILTER (WHERE arrival_group = 'chosen') / count(*) AS share_chosen
+    count(*) FILTER (WHERE arrival_group = 'chosen') / count(*) AS share_chosen,
+    count(*) FILTER (WHERE presence = 'present') AS copy_files_present,
+    count(DISTINCT repo) FILTER (WHERE presence = 'present') AS repos_present
 FROM copy_files
 GROUP BY root_lineage
 ORDER BY chosen_copies DESC, family_id
@@ -177,8 +222,7 @@ SELECT family_kind, count(*) AS families, sum(texts)::BIGINT AS texts,
     sum(files) / sum(sum(files)) OVER () AS share_files,
     sum(files_without_forks) / sum(sum(files_without_forks)) OVER () AS share_files_without_forks
 FROM family GROUP BY family_kind
-ORDER BY CASE family_kind WHEN 'source' THEN 0 WHEN 'copier_seen' THEN 1
-    WHEN 'independent' THEN 2 ELSE 3 END
+ORDER BY CASE family_kind WHEN 'source' THEN 0 WHEN 'copier_seen' THEN 1 ELSE 2 END
 """
 
 # Query Q11.4, see code_flow/17_summary_tables.md
@@ -188,16 +232,22 @@ SELECT family_kind, count(*) AS families,
     median(repos) AS median_repos, quantile_disc(repos, 0.9) AS p90_repos, max(repos) AS max_repos,
     median(depth) AS median_depth, quantile_disc(depth, 0.9) AS p90_depth, max(depth) AS max_depth
 FROM family_summary GROUP BY family_kind
-ORDER BY CASE family_kind WHEN 'source' THEN 0 WHEN 'copier_seen' THEN 1
-    WHEN 'independent' THEN 2 ELSE 3 END
+ORDER BY CASE family_kind WHEN 'source' THEN 0 WHEN 'copier_seen' THEN 1 ELSE 2 END
 """
 
 # Query Q11.5, see code_flow/17_summary_tables.md
 TOP_FAMILIES_SQL = f"""
 WITH family AS ({FAMILY_ROWS_SQL})
 SELECT f.family_id, f.family_kind, f.texts, f.files, f.files_without_forks, f.repos, f.owners,
-    s.depth, s.mean_generation
+    s.depth, s.mean_generation, c.copy_files, c.copy_repos, c.copy_files_present,
+    c.copy_repos_present
 FROM family f LEFT JOIN family_summary s USING (family_id)
+LEFT JOIN (
+    SELECT root_lineage AS family_id, count(*) AS copy_files, count(DISTINCT repo) AS copy_repos,
+        count(*) FILTER (WHERE presence = 'present') AS copy_files_present,
+        count(DISTINCT repo) FILTER (WHERE presence = 'present') AS copy_repos_present
+    FROM copy_files GROUP BY root_lineage
+) c USING (family_id)
 ORDER BY f.files DESC, f.family_id
 LIMIT {settings.SUMMARY_TOP_FAMILIES}
 """
@@ -221,6 +271,27 @@ ORDER BY {ARRIVAL_ORDER}, lineage_kind
 """
 
 
+# Query Q11.6b: copy files by whether they still exist (RQ1 reports both).
+PRESENCE_SQL = """
+WITH counted AS (
+    SELECT CASE WHEN grouping(presence) = 1 THEN 'all' ELSE presence END AS presence,
+        count(*) AS files, count(DISTINCT repo) AS repos,
+        count(DISTINCT root_lineage) AS families
+    FROM copy_files GROUP BY GROUPING SETS ((presence), ())
+)
+SELECT presence, files, repos, families, files / max(files) OVER () AS share_files,
+    CASE presence WHEN 'present' THEN 'in RQ2 and RQ3: still exists, own git history'
+        WHEN 'repo_gone' THEN 'repo deleted or private before stage 6'
+        WHEN 'folder_gone' THEN 'repo cloned, the skill folder is no longer there'
+        WHEN 'not_cloned' THEN 'exists but not cloned: 3 crawler mirrors too large, errors'
+        WHEN 'not_downloaded' THEN 'found after stage 6 ran; never downloaded'
+        ELSE 'every copy file (RQ1)' END AS note
+FROM counted
+ORDER BY CASE presence WHEN 'all' THEN 0 WHEN 'present' THEN 1 WHEN 'repo_gone' THEN 2
+    WHEN 'folder_gone' THEN 3 WHEN 'not_cloned' THEN 4 ELSE 5 END
+"""
+
+
 def rq1_family_tables(dev: bool) -> dict[str, pd.DataFrame]:
     """RQ1: arrival groups, family kinds and sizes, largest families, re-hosts."""
     con = open_views(read_inputs(dev))
@@ -231,6 +302,7 @@ def rq1_family_tables(dev: bool) -> dict[str, pd.DataFrame]:
         "rq1_family_sizes": _query(con, FAMILY_SIZES_SQL),
         "rq1_top_families": _query(con, TOP_FAMILIES_SQL),
         "rq1_registry_original_vs_rehosted": _query(con, ORIGINAL_VS_REHOSTED_SQL),
+        "rq1_presence": _query(con, PRESENCE_SQL),
     }
 
 
@@ -569,6 +641,33 @@ FROM copy_staleness
 """
 
 
+# Query Q11.20b: RQ2 and RQ3 headlines on present copies (reported) and on every
+# copy measured (``*_all``), so the effect of leaving copies out can be read.
+SENSITIVITY_POPULATION_SQL = """
+WITH s AS (
+    SELECT 'present' AS population, * FROM copy_staleness
+    UNION ALL BY NAME SELECT 'all_measured' AS population, * FROM copy_staleness_all
+), c AS (
+    SELECT 'present' AS population, * FROM copy_changes
+    UNION ALL BY NAME SELECT 'all_measured' AS population, * FROM copy_changes_all
+), staleness AS (
+    SELECT population, count(*) AS staleness_copies,
+        avg((copy_state = 'up_to_date')::INT) AS share_up_to_date,
+        avg((copy_state = 'behind')::INT) AS share_behind,
+        avg((copy_state = 'stale')::INT) AS share_stale
+    FROM s GROUP BY population
+), changes AS (
+    SELECT population, count(*) AS changed_copies,
+        avg((state = 'unchanged')::INT) AS share_unchanged,
+        avg((state = 'substantive')::INT) AS share_substantive,
+        avg(customized::INT) AS share_customized
+    FROM c GROUP BY population
+)
+SELECT * FROM staleness FULL JOIN changes USING (population)
+ORDER BY CASE population WHEN 'present' THEN 0 ELSE 1 END
+"""
+
+
 def scope_tables(dev: bool) -> dict[str, pd.DataFrame]:
     """Scope: languages, registries in this run, recall per method, copier-seen texts."""
     con = open_views(read_inputs(dev))
@@ -578,6 +677,7 @@ def scope_tables(dev: bool) -> dict[str, pd.DataFrame]:
         "scope_link_recall": _query(con, SCOPE_RECALL_SQL),
         "scope_copier_seen": _query(con, SCOPE_COPIER_SEEN_SQL),
         "sensitivity_weak_copiers": _query(con, sensitivity_weak_copiers_sql(dev)),
+        "sensitivity_population": _query(con, SENSITIVITY_POPULATION_SQL),
     }
 
 
@@ -610,15 +710,11 @@ OLD_MEASURES: tuple[tuple[str, str, str, str], ...] = (
      "SELECT avg((family_kind = 'source')::INT) FROM families",
      "Old: every text of the hand-picked list, any language, family_kind registry. "
      "New: English texts, family_kind source; copier_seen is a kind of its own."),
-    ("share_texts_independent",
-     "SELECT avg((family_kind = 'independent')::INT) "
+    ("share_texts_no_source",
+     "SELECT avg((family_kind IN ('independent', 'singleton'))::INT) "
      "FROM read_parquet('{old}/g1_families.parquet')",
-     "SELECT avg((family_kind = 'independent')::INT) FROM families",
-     "Old rows are all languages, new rows English only."),
-    ("share_texts_singleton",
-     "SELECT avg((family_kind = 'singleton')::INT) FROM read_parquet('{old}/g1_families.parquet')",
-     "SELECT avg((family_kind = 'singleton')::INT) FROM families",
-     "Old rows are all languages, new rows English only."),
+     "SELECT avg((family_kind = 'no_source')::INT) FROM families",
+     "Old: independent plus singleton, all languages. New: no_source, English only."),
     ("share_texts_unchanged",
      "SELECT avg((state = 'unchanged')::INT) FROM read_parquet('{old}/g2_copy_summary.parquet')",
      f"SELECT avg((severity = 0)::INT) FROM ({TEXT_CHANGES_SQL})",

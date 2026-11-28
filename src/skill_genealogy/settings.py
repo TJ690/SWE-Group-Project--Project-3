@@ -45,8 +45,6 @@ SIBLINGS_GLOB: str = str(RAW_DATA_DIR / "artifact_siblings" / "*.parquet")
 WILD_HISTORY_DIR: Path = REPO_ROOT / "src" / "data" / "wild_history"
 # src/data/derived/s2_minhash_shards (read only)
 MINHASH_SHARDS_DIR: Path = REPO_ROOT / "src" / "data" / "derived" / "s2_minhash_shards"
-# src/data/derived/s2_clusters.parquet (read only)
-CLUSTERS_PATH: Path = REPO_ROOT / "src" / "data" / "derived" / "s2_clusters.parquet"
 
 # Same seed as the main pipeline.
 RANDOM_SEED = 20261015
@@ -152,9 +150,10 @@ WEAK_COPIER_BELOW = 0.5
 # Line-diff check after a near match. A link below this share of registry
 # body lines is dropped. 0.50 keeps a copy that still has half the source lines.
 MIN_VERIFIED_LINE_SHARE = 0.50
-# A27: pass a lineage only through s2_clusters rows at this threshold.
-# The file also has 0.60 clusters. Those group looser neighbours and are not used.
-CLUSTER_LINK_THRESHOLD = 0.80
+# A25, A26, A28: candidates kept per text for each fuzzy kind. When the best
+# one fails the line check, the next is checked; the first that passes wins.
+# A template-heavy text can score highest against the wrong lineage (G39).
+NEAR_RETRY_CANDIDATES = 5
 # Stage 7 DuckDB joins. The memory cap keeps the English artifact join from
 # loading file content. The temp cap is the spill folder under data_dir(dev).
 DUCKDB_MEMORY_LIMIT = "8GB"
@@ -200,10 +199,6 @@ REGISTRY_MINED_FROM = "2026-11-02"
 MAX_CHAIN_STEPS = 50
 # Parent search cap.
 TREE_MAX_EARLIER_MEMBERS = 2000
-# A54: independent family spread. Below 2 owners the family is one_repo or one_owner.
-# Spread "few_owners" below SOME, "some_owners" below WIDE, "wide" at WIDE or more owners.
-SPREAD_SOME_MIN_OWNERS = 10
-SPREAD_WIDE_MIN_OWNERS = 50
 # A55: the staleness viewer diff keeps at most this many lines of one SKILL.md text.
 # A cap keeps one huge text (the longest body is 355,781 characters) from filling a file.
 DIFF_MAX_LINES = 3000

@@ -4,7 +4,10 @@ copies in the dataset.
 Stage 5a (G12): count the body lines shared by many GitHub owners (template
 text such as "## when to use"), then build a MinHash signature, with those
 lines removed, for every distinct English dataset text and every registry
-lineage version.
+lineage version. ``--only full-signatures`` signs the same texts again on the
+full body, nothing removed (G39). Stages 5c and 7a compare on those: a popular
+skill's own lines pass the 50-owner bar, so the stripped signature of an
+edited copy keeps only scraps of it.
 
 Stage 5b (G13): for each lineage, find whether its first version was copied
 from an older version in another registry (same blob, near copy or contained
@@ -13,8 +16,9 @@ table and the final repo roles. Registry kinds (source, copier, unclear) come
 from stage 3c (G38); the share of re-hosted lineages is a printed cross-check.
 
 Stage 5c (G14): link each English dataset text with a file outside the
-registries to one registry lineage version (exact, near, near_contained or
-cluster), check every fuzzy link with a line diff, list the copy files with
+registries to one registry lineage version (exact, near or near_contained,
+on full-body signatures), check every fuzzy link with a line diff and try the
+next candidate when one fails, list the copy files with
 fork and same-owner flags, and record which unlinked texts a
 copier registry holds (Pass 2, evidence only, not a link).
 
@@ -25,8 +29,8 @@ In the dev or full data folder: ``lineage_versions.parquet`` (stage 4a).
 Stage 5b also reads ``lineages.parquet`` and ``registry_signatures.npz`` (dev
 or full) and ``repo_roles.parquet`` (stage 2c) and ``registry_kinds.parquet``
 (stage 3c) from the full data folder. Stage 5c also reads the GitSkills
-repos, ``lineage_roots.parquet`` (dev or full), the stage 3 change rows,
-and ``src/data/derived/s2_clusters.parquet``.
+repos, ``lineage_roots.parquet`` (dev or full), the stage 3 change rows and
+the full-body signatures.
 
 Outputs:
 - ``boilerplate_lines.parquet`` (full data folder, shared by dev and full):
@@ -35,6 +39,8 @@ Outputs:
   ``ids`` (``file_sha``), ``signatures`` uint64 ``[n, 128]``, ``sizes`` int32.
 - ``registry_signatures.npz`` (dev or full data folder): the same arrays, with
   ids ``lineage_id#version_seq``.
+- ``full_dataset_signatures/`` and ``full_registry_signatures.npz``: the same
+  layout, signed on the full body (``--only full-signatures``).
 - ``lineage_roots.parquet``, ``registry_hubs.parquet`` and
   ``repo_roles_final.parquet`` (stage 5b, dev or full data folder).
 - ``text_links.parquet``, ``copy_candidates.parquet``, ``links_dropped.parquet``
@@ -47,6 +53,7 @@ them in the background.
 Run (no network):
     python -m skill_genealogy.find_copies --dev --only signatures
     python -m skill_genealogy.find_copies --only signatures --force
+    python -m skill_genealogy.find_copies --only full-signatures
     python -m skill_genealogy.find_copies --dev --only rehost
     python -m skill_genealogy.find_copies --dev --only copies
 """
@@ -198,6 +205,16 @@ def dataset_signatures_dir() -> Path:
 def registry_signatures_path(dev: bool) -> Path:
     """``registry_signatures.npz`` in the dev or full data folder."""
     return settings.data_dir(dev) / "registry_signatures.npz"
+
+
+def full_dataset_signatures_dir() -> Path:
+    """``full_dataset_signatures/`` in the full data folder: full-body dataset signatures."""
+    return settings.data_dir(False) / "full_dataset_signatures"
+
+
+def full_registry_signatures_path(dev: bool) -> Path:
+    """``full_registry_signatures.npz`` in the dev or full data folder: full-body versions."""
+    return settings.data_dir(dev) / "full_registry_signatures.npz"
 
 
 def _versions_path(dev: bool) -> Path:
@@ -817,11 +834,11 @@ def _load_or_count_lines(con: duckdb.DuckDBPyConnection) -> pd.DataFrame:
     return frame
 
 
-def _load_or_sign_registry(dev: bool, boilerplate: set[str]) -> None:
-    """Sign the registry versions unless this mode's ``registry_signatures.npz`` exists."""
-    path = registry_signatures_path(dev)
+def _load_or_sign_registry(dev: bool, boilerplate: set[str], path: Path | None = None) -> None:
+    """Sign the registry versions unless the file (default ``registry_signatures.npz``) exists."""
+    path = path or registry_signatures_path(dev)
     if path.is_file():
-        print("skip: registry_signatures.npz exists", flush=True)
+        print(f"skip: {path.name} exists", flush=True)
         return
     versions = read_parquet(_versions_path(dev))
     print(f"registry versions to sign: {len(versions)}", flush=True)
@@ -918,6 +935,46 @@ def run_signatures(dev: bool, force: bool) -> None:
         shutil.rmtree(temp_dir, ignore_errors=True)
     # Step 3: summary
     _print_run_summary(line_owners, dev, time.perf_counter() - started)
+
+
+def run_full_signatures(dev: bool, force: bool) -> None:
+    """Stage 5a, G39: full-body signatures of the same texts (no boilerplate line removed).
+
+    Same normalisation, shingles and MinHash as ``run_signatures``, with an
+    empty boilerplate set. Chunks that exist are skipped, so a stopped run
+    continues; ``--force`` deletes them first.
+    """
+    started = time.perf_counter()
+    folder, registry = full_dataset_signatures_dir(), full_registry_signatures_path(dev)
+    if force:
+        print("force: deleting full_dataset_signatures and full_registry_signatures", flush=True)
+        registry.unlink(missing_ok=True)
+        if folder.is_dir():
+            for path in [*folder.glob(PART_GLOB), *folder.glob(".part_s*.tmp.npz")]:
+                path.unlink()
+    temp_dir = Path(tempfile.mkdtemp(prefix="genealogy_full_signatures_"))
+    con = connect_duckdb()
+    try:
+        _prepare_duckdb(con, temp_dir)
+        read_inputs(con, dev)
+        print("full-body signatures: dataset texts", flush=True)
+        build_dataset_signatures(con, set(), folder)
+        print("full-body signatures: registry versions", flush=True)
+        _load_or_sign_registry(dev, set(), registry)
+    finally:
+        con.close()
+        shutil.rmtree(temp_dir, ignore_errors=True)
+    dataset, registry_report = read_signature_report(folder), read_signature_report(registry)
+    print_summary(
+        "stage 5a full-body signatures",
+        {
+            "dataset_texts_signed": dataset[0],
+            "dataset_texts_empty": dataset[1],
+            "registry_versions_signed": registry_report[0],
+            "registry_versions_empty": registry_report[1],
+            "seconds": round(time.perf_counter() - started, 1),
+        },
+    )
 
 
 # Stage 5b: registries copying each other (card G13)
@@ -1032,6 +1089,9 @@ def _rehost_outputs(dev: bool) -> list[Path]:
 def read_rehost_inputs(dev: bool) -> dict[str, object]:
     """Read lineages, versions, registry signatures, stage-2 roles and G38 kinds.
 
+    Signatures are the full-body ones (G39): with boilerplate lines removed, a
+    popular skill lost its own lines and its re-hosts were missed.
+
     Lineages and versions follow ``dev``; roles and kinds always come from the
     full data folder. A missing file raises ``FileNotFoundError`` naming the
     command that builds it.
@@ -1040,7 +1100,7 @@ def read_rehost_inputs(dev: bool) -> dict[str, object]:
     paths = {
         "lineages": lineages_path(dev),
         "lineage_versions": _versions_path(dev),
-        "registry_signatures": registry_signatures_path(dev),
+        "registry_signatures": full_registry_signatures_path(dev),
         "repo_roles": _repo_roles_path(),
         "registry_kinds": _registry_kinds_path(),
     }
@@ -1049,7 +1109,8 @@ def read_rehost_inputs(dev: bool) -> dict[str, object]:
         {
             "lineages": f"python -m skill_genealogy.build_registry_lineages{flag}",
             "lineage_versions": f"python -m skill_genealogy.build_registry_lineages{flag}",
-            "registry_signatures": f"python -m skill_genealogy.find_copies{flag} --only signatures",
+            "registry_signatures": f"python -m skill_genealogy.find_copies{flag} "
+            "--only full-signatures",
             "repo_roles": "python -m skill_genealogy.select_registries",
             "registry_kinds": "python -m skill_genealogy.label_registry_kinds",
         },
@@ -1103,8 +1164,9 @@ def find_exact_sources(table: pd.DataFrame) -> pd.DataFrame:
         con.close()
     found["rehost_link"] = "exact"
     found["rehost_similarity"] = 1.0
+    found["rehost_jaccard"] = 1.0
     found["source_release_date"] = pd.to_datetime(found["source_release_date"], utc=True)
-    return found.loc[:, list(_SOURCE_COLUMNS)]
+    return found.loc[:, [*_SOURCE_COLUMNS, "rehost_jaccard"]]
 
 
 # Step 6: near and contained re-hosts (Algorithm A23)
@@ -1229,17 +1291,20 @@ def link_kinds(
 ) -> tuple[np.ndarray, np.ndarray]:
     """The link of each scored pair (``near``, ``near_contained`` or ``""``) and its similarity.
 
-    near: Jaccard >= NEAR_COPY_MIN_JACCARD, similarity = Jaccard. Otherwise
-    near_contained: containment >= NEAR_COPY_MIN_CONTAINMENT and the source
-    has at least REHOST_CONTAINED_MIN_SHINGLES shingles, similarity =
-    containment. Otherwise no link.
+    Both kinds need a source of at least REHOST_CONTAINED_MIN_SHINGLES
+    shingles: a one-line stub body ("Follow the instructions in
+    workflow.md") matches every other stub at Jaccard 1.0. near: Jaccard >=
+    NEAR_COPY_MIN_JACCARD, similarity = Jaccard. Otherwise near_contained:
+    containment >= NEAR_COPY_MIN_CONTAINMENT, similarity = containment.
+    Otherwise no link.
 
-    >>> jaccard, containment = np.array([0.9, 0.6, 0.6, 0.6]), np.array([0.9, 0.85, 0.5, 0.85])
-    >>> link_kinds(jaccard, containment, np.array([5, 40, 40, 5]))[0].tolist()
-    ['near', 'near_contained', '', '']
+    >>> jaccard = np.array([0.9, 0.6, 0.6, 0.6, 1.0])
+    >>> containment = np.array([0.9, 0.85, 0.5, 0.85, 1.0])
+    >>> link_kinds(jaccard, containment, np.array([40, 40, 40, 5, 1]))[0].tolist()
+    ['near', 'near_contained', '', '', '']
     """
-    near = jaccard >= settings.NEAR_COPY_MIN_JACCARD
     big_enough = np.asarray(source_shingles) >= settings.REHOST_CONTAINED_MIN_SHINGLES
+    near = big_enough & (jaccard >= settings.NEAR_COPY_MIN_JACCARD)
     contained = ~near & big_enough & (containment >= settings.NEAR_COPY_MIN_CONTAINMENT)
     kinds = np.where(near, "near", np.where(contained, "near_contained", ""))
     return kinds, np.where(near, jaccard, containment)
@@ -1293,10 +1358,17 @@ def find_near_sources(
         query, other = band_candidate_pairs(bands, query_rows[start : start + REHOST_QUERY_BLOCK])
         keep = _older_other_repo(signed, query, other)
         query, other = query[keep], other[keep]
-        kinds, similarity = link_kinds(*score_pairs(signatures, sizes, query, other), sizes[other])
+        jaccard, containment = score_pairs(signatures, sizes, query, other)
+        kinds, similarity = link_kinds(jaccard, containment, sizes[other])
         linked = kinds != ""
         found.append(
-            _source_rows(signed, query[linked], other[linked], kinds[linked], similarity[linked])
+            _source_rows(
+                signed,
+                query[linked],
+                other[linked],
+                kinds[linked],
+                (similarity[linked], jaccard[linked]),
+            )
         )
         print(
             f"rehost near search: {min(start + REHOST_QUERY_BLOCK, len(query_rows))}"
@@ -1312,9 +1384,13 @@ def _source_rows(
     query: np.ndarray,
     other: np.ndarray,
     kinds: np.ndarray,
-    similarity: np.ndarray,
+    scores: tuple[np.ndarray, np.ndarray],
 ) -> pd.DataFrame:
-    """Candidate source rows (``_SOURCE_COLUMNS``) for linked pairs of signature rows."""
+    """Candidate source rows (``_SOURCE_COLUMNS`` and ``rehost_jaccard``) for linked pairs.
+
+    ``scores`` is ``(similarity, jaccard)``; the Jaccard only ranks candidates.
+    """
+    similarity, jaccard = scores
     by_row = signed.set_index("row")
     queries = by_row.loc[query]
     sources = by_row.loc[other]
@@ -1326,6 +1402,7 @@ def _source_rows(
             "rehost_link": kinds,
             "rehost_similarity": similarity,
             "source_release_date": sources["release_date"].to_numpy(),
+            "rehost_jaccard": jaccard,
         }
     )
 
@@ -1340,6 +1417,7 @@ def _empty_sources() -> pd.DataFrame:
             "rehost_link": pd.Series(dtype="object"),
             "rehost_similarity": pd.Series(dtype="float64"),
             "source_release_date": pd.Series(dtype="datetime64[ns, UTC]"),
+            "rehost_jaccard": pd.Series(dtype="float64"),
         }
     )
 
@@ -1360,8 +1438,10 @@ def find_rehost_source(
     candidate's shingle count). A candidate counts only when
     its repo differs and it was released strictly earlier. Link: same blob
     -> ``exact``; Jaccard >= 0.80 -> ``near``; containment >= 0.80 and a
-    source of at least 20 shingles -> ``near_contained``. Exact wins, then
-    the highest similarity, then the oldest date, then ``lineage_id``. This
+    source of at least 20 shingles -> ``near_contained`` (``near`` needs the
+    same size). Exact wins, then near, then contained; within a kind the
+    highest Jaccard (the source that shares the most text), then the oldest
+    date, then ``lineage_id``. This
     is the plain version of steps 5-7; a test checks that the run's
     vectorised path picks the same source.
 
@@ -1398,7 +1478,7 @@ def find_rehost_source(
             scored.append(
                 (
                     LINK_RANK[link],
-                    -similarity,
+                    -(1.0 if link == "exact" else float(row.jaccard)),
                     pd.Timestamp(row.release_date),
                     row.lineage_id,
                     int(row.version_seq),
@@ -1421,17 +1501,24 @@ def find_rehost_source(
 def choose_rehost_sources(candidates: pd.DataFrame) -> pd.DataFrame:
     """One source per lineage from all its candidates, by the A23 order.
 
-    Exact first, then the highest similarity, then the oldest release date,
-    then the source ``lineage_id`` and ``version_seq``.
+    Exact first, then near, then contained; within a kind the highest
+    Jaccard, then the oldest release date, then the source ``lineage_id`` and
+    ``version_seq``. Contained candidates are not ranked by containment: a
+    small piece of a skill fully inside the text scores 1.0 and would beat
+    the whole skill at 0.999 (G39).
     """
     if candidates.empty:
-        return _empty_sources()
-    ordered = candidates.assign(link_rank=candidates["rehost_link"].map(LINK_RANK))
+        return _empty_sources().loc[:, list(_SOURCE_COLUMNS)]
+    jaccard = candidates.get("rehost_jaccard", candidates["rehost_similarity"])
+    ordered = candidates.assign(
+        link_rank=candidates["rehost_link"].map(LINK_RANK),
+        rank_jaccard=jaccard.fillna(candidates["rehost_similarity"]),
+    )
     ordered = ordered.sort_values(
         [
             "lineage_id",
             "link_rank",
-            "rehost_similarity",
+            "rank_jaccard",
             "source_release_date",
             "copied_from_lineage",
             "copied_from_seq",
@@ -1856,7 +1943,7 @@ TEXT_LINK_COLUMNS = (
     "similarity_verified",
 )
 # Columns of a link while it is built. release_date is the linked version's
-# date: the cluster step uses it for ties, and it is not saved.
+# date: ties go to the oldest, and it is not saved.
 _WORK_LINK_COLUMNS = (
     "file_sha",
     "lineage_id",
@@ -1867,7 +1954,8 @@ _WORK_LINK_COLUMNS = (
     "release_date",
 )
 # Columns of links_dropped.parquet, in order.
-DROPPED_COLUMNS = ("file_sha", "lineage_id", "link", "similarity_verified", "reason")
+# A text can have several rows: every candidate that failed, in the order tried.
+DROPPED_COLUMNS = ("file_sha", "lineage_id", "link", "try_rank", "similarity_verified", "reason")
 # Columns of copy_candidates.parquet, in order.
 COPY_COLUMNS = (
     "repo",
@@ -1891,8 +1979,8 @@ COPIER_SEEN_COLUMNS = (
     "copier_repos",
     "weak_copiers_only",
 )
-# The four link kinds, in the order they are tried.
-COPY_LINK_KINDS = ("exact", "near", "near_contained", "cluster")
+# The three link kinds, in the order they are tried.
+COPY_LINK_KINDS = ("exact", "near", "near_contained")
 # Dataset texts looked up in the band index at once. About 580 band hits per
 # text on full data, so one block is about 3 million pairs before scoring.
 COPY_QUERY_BLOCK = 5_000
@@ -1935,59 +2023,6 @@ QUALIFY row_number() OVER (
     PARTITION BY copy_texts.file_sha
     ORDER BY versions.release_date, versions.lineage_id, versions.version_seq
 ) = 1
-"""
-
-# Query Q5.6, see code_flow/11_dataset_copies.md
-# An unlinked text of a cluster takes the lineage with the most linked texts in
-# that cluster (ties: the lineage whose linked version is oldest, then id), and
-# that lineage's oldest linked version in the cluster.
-CLUSTER_LINKS_SQL = """
-WITH members AS (
-    SELECT file_sha, cluster_id
-    FROM clusters
-    WHERE abs(threshold - {threshold}) < 1e-9
-),
-votes AS (
-    SELECT
-        members.cluster_id AS cluster_id,
-        linked.lineage_id AS lineage_id,
-        count(*) AS texts,
-        min(linked.release_date) AS oldest
-    FROM members
-    JOIN linked ON members.file_sha = linked.file_sha
-    GROUP BY members.cluster_id, linked.lineage_id
-),
-winners AS (
-    SELECT cluster_id, lineage_id
-    FROM votes
-    QUALIFY row_number() OVER (
-        PARTITION BY cluster_id ORDER BY texts DESC, oldest, lineage_id
-    ) = 1
-),
-winner_versions AS (
-    SELECT
-        members.cluster_id AS cluster_id,
-        linked.lineage_id AS lineage_id,
-        linked.version_seq AS version_seq,
-        linked.release_date AS release_date
-    FROM members
-    JOIN linked ON members.file_sha = linked.file_sha
-    JOIN winners
-      ON winners.cluster_id = members.cluster_id
-     AND winners.lineage_id = linked.lineage_id
-    QUALIFY row_number() OVER (
-        PARTITION BY members.cluster_id ORDER BY linked.release_date, linked.version_seq
-    ) = 1
-)
-SELECT
-    members.file_sha AS file_sha,
-    winner_versions.lineage_id AS lineage_id,
-    winner_versions.version_seq AS version_seq,
-    winner_versions.release_date AS release_date
-FROM members
-JOIN winner_versions ON members.cluster_id = winner_versions.cluster_id
-JOIN copy_texts ON members.file_sha = copy_texts.file_sha
-ANTI JOIN linked ON members.file_sha = linked.file_sha
 """
 
 # Query Q5.7, see code_flow/11_dataset_copies.md
@@ -2153,12 +2188,12 @@ def _stack_links(frames: list[pd.DataFrame]) -> pd.DataFrame:
 def read_copy_inputs(con: duckdb.DuckDBPyConnection, dev: bool) -> dict[str, object]:
     """Check the stage 5c inputs, register the DuckDB views and load the small tables.
 
-    Views: ``artifacts``, ``repos``, ``skill_language``, ``clusters``,
-    ``changes``, ``lineages``, ``lineage_roots``. Tables:
+    Views: ``artifacts``, ``repos``, ``skill_language``, ``changes``,
+    ``lineages``, ``lineage_roots``. Tables:
     ``registry_repos`` (every stage 3c registry, copiers included) and
     ``copiers`` (copier registries with their confidence; in dev only those
-    among the dev registries). Returns the version table, the registry
-    signatures and the registry kinds. A missing file raises
+    among the dev registries). Returns the version table, the full-body
+    registry signatures and the registry kinds. A missing file raises
     ``FileNotFoundError`` naming the command that builds it.
     """
     flag = " --dev" if dev else ""
@@ -2166,15 +2201,14 @@ def read_copy_inputs(con: duckdb.DuckDBPyConnection, dev: bool) -> dict[str, obj
         "artifacts": settings.ARTIFACTS_GLOB,
         "repos": settings.REPOS_GLOB,
         "skill_language": _language_path(),
-        "clusters": settings.CLUSTERS_PATH,
         "changes": _changes_path(),
         "registry_history_texts": _texts_path(),
         "registry_kinds": _registry_kinds_path(),
         "lineages": lineages_path(dev),
         "lineage_versions": _versions_path(dev),
         "lineage_roots": lineage_roots_path(dev),
-        "registry_signatures": registry_signatures_path(dev),
-        "dataset_signatures": dataset_signatures_dir(),
+        "registry_signatures": full_registry_signatures_path(dev),
+        "dataset_signatures": full_dataset_signatures_dir(),
     }
     if dev:
         paths["dev_registries"] = _dev_registries_path()
@@ -2184,15 +2218,16 @@ def read_copy_inputs(con: duckdb.DuckDBPyConnection, dev: bool) -> dict[str, obj
             "artifacts": "python src/data/download_data.py",
             "repos": "python src/data/download_data.py",
             "skill_language": "python -m skill_genealogy.select_registries --force-languages",
-            "clusters": "main pipeline step 5a (skillsig-dedup)",
             "changes": "python -m skill_genealogy.download_registry_history",
             "registry_history_texts": "python -m skill_genealogy.download_registry_history",
             "registry_kinds": "python -m skill_genealogy.label_registry_kinds",
             "lineages": f"python -m skill_genealogy.build_registry_lineages{flag}",
             "lineage_versions": f"python -m skill_genealogy.build_registry_lineages{flag}",
             "lineage_roots": f"python -m skill_genealogy.find_copies{flag} --only rehost",
-            "registry_signatures": f"python -m skill_genealogy.find_copies{flag} --only signatures",
-            "dataset_signatures": "python -m skill_genealogy.find_copies --only signatures",
+            "registry_signatures": (
+                f"python -m skill_genealogy.find_copies{flag} --only full-signatures"
+            ),
+            "dataset_signatures": "python -m skill_genealogy.find_copies --only full-signatures",
             "dev_registries": "python -m skill_genealogy.select_registries",
         },
     )
@@ -2200,7 +2235,6 @@ def read_copy_inputs(con: duckdb.DuckDBPyConnection, dev: bool) -> dict[str, obj
         "artifacts",
         "repos",
         "skill_language",
-        "clusters",
         "changes",
         "lineages",
         "lineage_roots",
@@ -2218,7 +2252,7 @@ def read_copy_inputs(con: duckdb.DuckDBPyConnection, dev: bool) -> dict[str, obj
     con.register("copiers_frame", copiers.reset_index(drop=True))
     con.execute("CREATE OR REPLACE TABLE copiers AS SELECT * FROM copiers_frame")
     lineages = read_parquet(paths["lineages"])
-    ids, signatures, sizes = load_signatures(registry_signatures_path(dev))
+    ids, signatures, sizes = load_signatures(full_registry_signatures_path(dev))
     return {
         "versions": version_table(read_parquet(paths["lineage_versions"]), lineages),
         "signature_ids": ids,
@@ -2460,23 +2494,53 @@ def _candidate_rows(
 def choose_near_links(candidates: pd.DataFrame) -> pd.DataFrame:
     """One ``near`` link per text: the version with the highest estimated Jaccard.
 
-    A candidate counts when its Jaccard is at least NEAR_COPY_MIN_JACCARD.
+    A candidate counts when its Jaccard is at least NEAR_COPY_MIN_JACCARD
+    and the registry text has at least REHOST_CONTAINED_MIN_SHINGLES shingles.
     Ties go to the oldest release date, then ``lineage_id``, then
     ``version_seq``.
 
     >>> rows = pd.DataFrame({"file_sha": ["c", "c", "c"], "lineage_id": ["New", "Old", "Low"],
     ...     "version_seq": [1, 1, 1], "jaccard": [0.9, 0.9, 0.5], "containment": [0.9] * 3,
+    ...     "source_shingles": [40] * 3,
     ...     "release_date": pd.to_datetime(["2026-05-01", "2026-01-01", "2025-01-01"], utc=True)})
     >>> choose_near_links(rows)[["lineage_id", "link"]].values.tolist()
     [['Old', 'near']]
     """
-    near = candidates.loc[candidates["jaccard"] >= settings.NEAR_COPY_MIN_JACCARD]
+    return rank_near_candidates(candidates, 1).drop(columns=["try_rank"])
+
+
+def rank_near_candidates(candidates: pd.DataFrame, per_text: int) -> pd.DataFrame:
+    """Up to ``per_text`` ``near`` candidates per text, best first, with ``try_rank`` 1, 2, ...
+
+    The order of ``choose_near_links``: highest Jaccard, then oldest release,
+    ``lineage_id``, ``version_seq``. The line check tries them in this order.
+
+    >>> rows = pd.DataFrame({"file_sha": ["c"] * 3, "lineage_id": ["A", "B", "C"],
+    ...     "version_seq": [1, 1, 1], "jaccard": [0.9, 0.95, 0.85], "containment": [0.9] * 3,
+    ...     "source_shingles": [40] * 3,
+    ...     "release_date": pd.to_datetime(["2026-01-01"] * 3, utc=True)})
+    >>> rank_near_candidates(rows, 2)[["lineage_id", "try_rank"]].values.tolist()
+    [['B', 1], ['A', 2]]
+    """
+    near = candidates.loc[
+        (candidates["jaccard"] >= settings.NEAR_COPY_MIN_JACCARD)
+        & (candidates["source_shingles"] >= settings.REHOST_CONTAINED_MIN_SHINGLES)
+    ]
     ordered = near.sort_values(
         ["file_sha", "jaccard", "release_date", "lineage_id", "version_seq"],
         ascending=[True, False, True, True, True],
         kind="mergesort",
     )
-    return _as_links(ordered.drop_duplicates("file_sha"), "near")
+    return _ranked_links(ordered, "near", per_text)
+
+
+def _ranked_links(ordered: pd.DataFrame, link: str, per_text: int) -> pd.DataFrame:
+    """The first ``per_text`` rows of each text in ``ordered``, as links with ``try_rank``."""
+    rank = ordered.groupby("file_sha", sort=False).cumcount() + 1
+    top = ordered.loc[rank <= per_text]
+    links = _as_links(top, link)
+    links["try_rank"] = rank.loc[top.index].to_numpy(dtype="int64")
+    return links
 
 
 # Algorithm A26, see code_flow/11_dataset_copies.md
@@ -2488,9 +2552,10 @@ def choose_contained_links(candidates: pd.DataFrame, linked: set[str]) -> pd.Dat
     and the registry text keeps at least REHOST_CONTAINED_MIN_SHINGLES
     shingles. When a text has a strong candidate (at least
     STRONG_MATCH_MIN_VALUES equal values), its weak candidates (at most
-    WEAK_MATCH_MAX_VALUES) are left out. Best: highest containment, then
-    highest Jaccard (the version that covers more of the copy), then oldest
-    date, ``lineage_id``, ``version_seq``.
+    WEAK_MATCH_MAX_VALUES) are left out. Best: highest Jaccard (the version
+    that shares the most text with the copy; containment would rank a small
+    piece of a skill above the whole skill), then highest containment, then
+    oldest date, ``lineage_id``, ``version_seq``.
 
     >>> rows = pd.DataFrame({"file_sha": ["c", "c"], "lineage_id": ["Tiny", "Real"],
     ...     "version_seq": [1, 1], "agree": [1, 40], "jaccard": [1 / 128, 40 / 128],
@@ -2499,6 +2564,12 @@ def choose_contained_links(candidates: pd.DataFrame, linked: set[str]) -> pd.Dat
     >>> choose_contained_links(rows, set())[["lineage_id", "link"]].values.tolist()
     [['Real', 'near_contained']]
     """
+    ordered = _contained_order(candidates, linked)
+    return _as_links(ordered.drop_duplicates("file_sha"), "near_contained")
+
+
+def _contained_order(candidates: pd.DataFrame, linked: set[str]) -> pd.DataFrame:
+    """Eligible contained candidates of texts not in ``linked``, best first per text."""
     eligible = candidates.loc[
         ~candidates["file_sha"].isin(linked)
         & (candidates["containment"] >= settings.NEAR_COPY_MIN_CONTAINMENT)
@@ -2509,11 +2580,27 @@ def choose_contained_links(candidates: pd.DataFrame, linked: set[str]) -> pd.Dat
     )
     eligible = eligible.loc[~(has_strong & (eligible["agree"] <= settings.WEAK_MATCH_MAX_VALUES))]
     ordered = eligible.sort_values(
-        ["file_sha", "containment", "jaccard", "release_date", "lineage_id", "version_seq"],
+        ["file_sha", "jaccard", "containment", "release_date", "lineage_id", "version_seq"],
         ascending=[True, False, False, True, True, True],
         kind="mergesort",
     )
-    return _as_links(ordered.drop_duplicates("file_sha"), "near_contained")
+    return ordered
+
+
+def rank_contained_candidates(candidates: pd.DataFrame, per_text: int) -> pd.DataFrame:
+    """Up to ``per_text`` ``near_contained`` candidates per text, best first, with ``try_rank``.
+
+    Every text is ranked, including texts with near candidates: the line
+    check tries these only for a text whose near candidates all failed. A
+    version the near ranking already tries for the text is left out.
+    """
+    keys = ["file_sha", "lineage_id", "version_seq"]
+    near_keys = rank_near_candidates(candidates, per_text).loc[:, keys]
+    ordered = _contained_order(candidates, set())
+    if len(near_keys) and len(ordered):
+        marked = ordered.merge(near_keys.assign(_near=True), how="left", on=keys)
+        ordered = ordered.loc[marked["_near"].isna().to_numpy()]
+    return _ranked_links(ordered, "near_contained", per_text)
 
 
 def find_near_links(
@@ -2567,10 +2654,12 @@ def registry_signature_table(
 def search_dataset_parts(
     search_shas: set[str], registry_sigs: dict[str, object]
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Steps 12-13 over every dataset signature part: near links and contained links.
+    """Steps 12-13 over every full-body dataset part: ranked near and contained candidates.
 
     Only texts in ``search_shas`` (English, outside the registries, no exact
     link) are looked up. One part (about 45,000 texts) is in memory at a time.
+    Each text keeps up to ``NEAR_RETRY_CANDIDATES`` of each kind, with
+    ``try_rank``; the line check (step 15) picks the first that passes.
     """
     index = build_copy_band_index(registry_sigs["signatures"])
     print(
@@ -2580,62 +2669,34 @@ def search_dataset_parts(
     )
     wanted = pd.Index(list(search_shas))
     near_parts, contained_parts = [], []
-    files = _signature_files(dataset_signatures_dir())
+    files = _signature_files(full_dataset_signatures_dir())
+    per_text = settings.NEAR_RETRY_CANDIDATES
     for number, path in enumerate(files, start=1):
         started = time.perf_counter()
         ids, signatures, sizes = _load_one(path)
         keep = np.flatnonzero(pd.Index(ids).isin(wanted))
         part = ([ids[row] for row in keep], signatures[keep].astype(np.uint32), sizes[keep])
         candidates = search_copy_candidates(part, index, registry_sigs)
-        near = choose_near_links(candidates)
-        contained = choose_contained_links(candidates, set(near["file_sha"]))
+        near = rank_near_candidates(candidates, per_text)
+        contained = rank_contained_candidates(candidates, per_text)
         near_parts.append(near)
         contained_parts.append(contained)
         print(
-            f"dataset part {number}/{len(files)}: searched {len(keep)}, near {len(near)}, "
-            f"contained {len(contained)}, {time.perf_counter() - started:.1f}s",
+            f"dataset part {number}/{len(files)}: searched {len(keep)}, "
+            f"near texts {near['file_sha'].nunique()} ({len(near)} candidates), "
+            f"contained texts {contained['file_sha'].nunique()} ({len(contained)} candidates), "
+            f"{time.perf_counter() - started:.1f}s",
             flush=True,
         )
-    return _stack_links(near_parts), _stack_links(contained_parts)
+    return _stack_ranked(near_parts), _stack_ranked(contained_parts)
 
 
-# Step 14: cluster links (Algorithm A27, query Q5.6)
-
-
-# Algorithm A27, see code_flow/11_dataset_copies.md
-def find_cluster_links(con: duckdb.DuckDBPyConnection, linked: pd.DataFrame) -> pd.DataFrame:
-    """Give an unlinked text the lineage most common among the linked texts of its cluster.
-
-    Clusters are the ``s2_clusters`` rows at ``CLUSTER_LINK_THRESHOLD``
-    (0.80); the 0.60 rows are not used. Votes: linked texts per lineage in
-    the cluster. Ties: the lineage whose linked version is oldest, then
-    ``lineage_id``. The version is that lineage's oldest linked version in
-    the cluster. Only texts in ``copy_texts`` get a link. Scores are null:
-    the pair was never compared; the line check (A28) still applies.
-
-    Inputs: a connection with ``clusters`` and ``copy_texts``; working links.
-    Outputs: working links with ``link = "cluster"``.
-
-    >>> con = connect_duckdb()
-    >>> _ = con.execute("CREATE TABLE clusters AS SELECT * FROM (VALUES ('a', 1, 0.8), "
-    ...     "('b', 1, 0.8), ('c', 1, 0.8), ('u', 1, 0.8), ('u', 7, 0.6)) "
-    ...     "t(file_sha, cluster_id, threshold)")
-    >>> _ = con.execute("CREATE TABLE copy_texts AS SELECT * FROM (VALUES ('u')) t(file_sha)")
-    >>> linked = _as_links(pd.DataFrame({"file_sha": ["a", "b", "c"],
-    ...     "lineage_id": ["A", "A", "B"], "version_seq": [2, 1, 1],
-    ...     "release_date": ["2026-03-01", "2026-02-01", "2026-01-01"]}), "exact")
-    >>> find_cluster_links(con, linked)[["file_sha", "lineage_id", "version_seq"]].values.tolist()
-    [['u', 'A', 1]]
-    """
-    if linked.empty:
-        return _empty_links()
-    con.register("linked", linked.loc[:, ["file_sha", "lineage_id", "version_seq", "release_date"]])
-    try:
-        sql = CLUSTER_LINKS_SQL.format(threshold=float(settings.CLUSTER_LINK_THRESHOLD))
-        found = con.execute(sql).df()
-    finally:
-        con.unregister("linked")
-    return _as_links(found.sort_values("file_sha", kind="mergesort"), "cluster")
+def _stack_ranked(frames: list[pd.DataFrame]) -> pd.DataFrame:
+    """Stack ranked candidate tables (working links plus ``try_rank``)."""
+    kept = [frame for frame in frames if len(frame)]
+    if kept:
+        return pd.concat(kept, ignore_index=True)
+    return _empty_links().assign(try_rank=pd.Series(dtype="int64"))
 
 
 # Step 15: line-diff check (Algorithm A28, query Q5.7)
@@ -2747,33 +2808,102 @@ def check_links_in_batches(
     (Q5.7). Exact links need no text.
     """
     exact = links.loc[links["link"] == "exact"]
-    fuzzy = links.loc[links["link"] != "exact"].merge(
+    fuzzy = links.loc[links["link"] != "exact"]
+    parts = [verify_links_with_line_diff(exact, {"copies": {}, "versions": {}})]
+    if fuzzy.empty:
+        return parts[0]
+    staged = _stage_for_line_check(con, fuzzy, work_dir)
+    pool = _open_line_pool() if len(fuzzy) >= LINE_CHECK_POOL_MIN else None
+    try:
+        parts.append(_verify_staged(fuzzy, versions, staged, pool))
+    finally:
+        if pool is not None:
+            pool.close()
+            pool.join()
+    return pd.concat(parts, ignore_index=True)
+
+
+def _stage_for_line_check(
+    con: duckdb.DuckDBPyConnection, fuzzy: pd.DataFrame, work_dir: Path
+) -> Path:
+    """Write the dataset texts of these links to one staged file (Q5.7); return its path."""
+    staged = work_dir / "line_check_texts.parquet"
+    print(f"line check: staging {fuzzy['file_sha'].nunique()} dataset texts", flush=True)
+    _stage_copy_texts(con, fuzzy["file_sha"], staged)
+    return staged
+
+
+def _verify_staged(
+    fuzzy: pd.DataFrame,
+    versions: pd.DataFrame,
+    staged: Path,
+    pool: multiprocessing.pool.Pool | None,
+) -> pd.DataFrame:
+    """Line-check fuzzy links whose dataset texts are in ``staged``, batch by batch."""
+    fuzzy = fuzzy.merge(
         versions.loc[:, ["lineage_id", "version_seq", "blob"]],
         on=["lineage_id", "version_seq"],
         how="left",
     )
     fuzzy = fuzzy.sort_values(["blob", "file_sha"], kind="mergesort").reset_index(drop=True)
-    parts = [verify_links_with_line_diff(exact, {"copies": {}, "versions": {}})]
-    if fuzzy.empty:
-        return parts[0]
-    staged = work_dir / "line_check_texts.parquet"
-    print(f"line check: staging {fuzzy['file_sha'].nunique()} dataset texts", flush=True)
-    _stage_copy_texts(con, fuzzy["file_sha"], staged)
-    pool = _open_line_pool() if len(fuzzy) >= LINE_CHECK_POOL_MIN else None
+    parts = []
+    for start in range(0, len(fuzzy), LINE_CHECK_BATCH_LINKS):
+        batch = fuzzy.iloc[start : start + LINE_CHECK_BATCH_LINKS]
+        blob_texts = read_texts(_texts_path(), sorted(set(batch["blob"].dropna())))
+        lookup = {
+            "copies": _read_staged_texts(staged, batch["file_sha"].unique().tolist()),
+            "versions": {
+                f"{row.lineage_id}#{row.version_seq}": blob_texts[row.blob]
+                for row in batch.itertuples(index=False)
+                if row.blob in blob_texts
+            },
+        }
+        parts.append(verify_links_with_line_diff(batch.drop(columns=["blob"]), lookup, pool))
+        print(f"line check: {start + len(batch)}/{len(fuzzy)} links", flush=True)
+    return pd.concat(parts, ignore_index=True) if parts else fuzzy.drop(columns=["blob"])
+
+
+# Algorithm A28 with retry (G39), see code_flow/11_dataset_copies.md
+def check_ranked_candidates(
+    con: duckdb.DuckDBPyConnection,
+    exact: pd.DataFrame,
+    ranked: list[pd.DataFrame],
+    versions: pd.DataFrame,
+    work_dir: Path,
+) -> pd.DataFrame:
+    """Line-check ranked fuzzy candidates in order; each text keeps the first that passes.
+
+    ``ranked`` is a list of candidate tables with ``try_rank`` (near first,
+    then near_contained). Round by round (kind, then rank 1, 2, ...), only
+    texts with no passing candidate yet are checked. Every checked row is
+    returned: the winner with a null ``reason``, the failed ones with theirs.
+    Exact links pass without a check (``try_rank`` 1).
+    """
+    exact_rows = verify_links_with_line_diff(exact, {"copies": {}, "versions": {}})
+    exact_rows["try_rank"] = 1
+    parts = [exact_rows]
+    fuzzy = [frame for frame in ranked if len(frame)]
+    if not fuzzy:
+        return exact_rows
+    stacked = pd.concat(fuzzy, ignore_index=True)
+    staged = _stage_for_line_check(con, stacked, work_dir)
+    passed: set[str] = set()
+    pool = _open_line_pool() if len(stacked) >= LINE_CHECK_POOL_MIN else None
     try:
-        for start in range(0, len(fuzzy), LINE_CHECK_BATCH_LINKS):
-            batch = fuzzy.iloc[start : start + LINE_CHECK_BATCH_LINKS]
-            blob_texts = read_texts(_texts_path(), sorted(set(batch["blob"].dropna())))
-            lookup = {
-                "copies": _read_staged_texts(staged, batch["file_sha"].unique().tolist()),
-                "versions": {
-                    f"{row.lineage_id}#{row.version_seq}": blob_texts[row.blob]
-                    for row in batch.itertuples(index=False)
-                    if row.blob in blob_texts
-                },
-            }
-            parts.append(verify_links_with_line_diff(batch.drop(columns=["blob"]), lookup, pool))
-            print(f"line check: {start + len(batch)}/{len(fuzzy)} links", flush=True)
+        for frame in fuzzy:
+            for rank in sorted(frame["try_rank"].unique()):
+                batch = frame.loc[(frame["try_rank"] == rank) & ~frame["file_sha"].isin(passed)]
+                if batch.empty:
+                    continue
+                checked = _verify_staged(batch, versions, staged, pool)
+                won = checked.loc[checked["reason"].isna(), "file_sha"]
+                passed.update(won)
+                parts.append(checked)
+                print(
+                    f"line check {frame['link'].iloc[0]} try {rank}: {len(batch)} checked, "
+                    f"{len(won)} passed",
+                    flush=True,
+                )
     finally:
         if pool is not None:
             pool.close()
@@ -2787,13 +2917,17 @@ def _open_line_pool() -> multiprocessing.pool.Pool:
 
 
 def split_checked_links(checked: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Kept links (``reason`` null) and the dropped ones in ``DROPPED_COLUMNS``.
+    """Kept links (``reason`` null) and the failed candidates in ``DROPPED_COLUMNS``.
 
-    A dropped link does not fall back to a later method: the text stays
-    unlinked in Pass 1 and goes to the copier pass.
+    A text whose every candidate failed stays unlinked in Pass 1 and goes to
+    the copier pass. A text can have failed candidates and still be linked
+    by a later one.
     """
+    checked = checked.copy()
+    if "try_rank" not in checked.columns:
+        checked["try_rank"] = 1
     dropped = checked["reason"].notna()
-    kept = checked.loc[~dropped].drop(columns=["reason"]).reset_index(drop=True)
+    kept = checked.loc[~dropped].drop(columns=["reason", "try_rank"]).reset_index(drop=True)
     return kept, checked.loc[dropped, list(DROPPED_COLUMNS)].reset_index(drop=True)
 
 
@@ -2927,8 +3061,9 @@ def save_copy_outputs(
 def build_copy_candidates(dev: bool) -> dict[str, pd.DataFrame]:
     """Stage 5c steps 10-17: link dataset texts to registry versions and list the copy files.
 
-    Pass 1 (steps 11-15): exact, near, near_contained, cluster, then the line
-    check. Pass 2 (step 16): texts with no kept link that a copier holds.
+    Pass 1 (steps 11-15): exact, ranked near and near_contained candidates,
+    then the line check, which tries the next candidate when one fails.
+    Pass 2 (step 16): texts with no kept link that a copier holds.
     Step 17: one row per copy file, with flags. Nothing is written.
 
     Outputs: ``{"kept", "dropped", "copies", "copier_seen"}`` plus counts
@@ -2956,16 +3091,23 @@ def build_copy_candidates(dev: bool) -> dict[str, pd.DataFrame]:
         )
         near, contained = search_dataset_parts(search, registry_sigs)
         del registry_sigs, search
-        # Step 14: cluster links (A27, Q5.6)
-        linked = _stack_links([exact, near, contained])
-        cluster = find_cluster_links(con, linked)
-        print(f"Step 14: cluster links: {len(cluster)}", flush=True)
-        # Step 15: line-diff check (A28, Q5.7)
-        print("Step 15: line-diff check (Algorithm A28)", flush=True)
-        candidates = _stack_links([linked, cluster])
-        checked = check_links_in_batches(con, candidates, inputs["versions"], work_dir)
+        # Step 15: line-diff check, next candidate on a failure (A28, Q5.7)
+        print("Step 15: line-diff check with retry (Algorithm A28)", flush=True)
+        candidates = pd.concat(
+            [
+                exact.assign(link="exact"),
+                near.loc[near["try_rank"] == 1],
+                contained.loc[
+                    (contained["try_rank"] == 1) & ~contained["file_sha"].isin(near["file_sha"])
+                ],
+            ],
+            ignore_index=True,
+        )
+        checked = check_ranked_candidates(
+            con, exact, [near, contained], inputs["versions"], work_dir
+        )
         kept, dropped = split_checked_links(checked)
-        print(f"kept links: {len(kept)}, dropped: {len(dropped)}", flush=True)
+        print(f"kept links: {len(kept)}, failed candidates: {len(dropped)}", flush=True)
         # Step 16: copier pass, Pass 2 (A28b, Q5.8)
         copier_seen = find_copier_seen(con, kept)
         print(
@@ -3008,7 +3150,7 @@ def _count_files(con: duckdb.DuckDBPyConnection, texts: pd.DataFrame) -> dict[st
 
 
 def _per_link(frame: pd.DataFrame, prefix: str) -> dict[str, int]:
-    """``{prefix_<link>: rows}`` for the four link kinds."""
+    """``{prefix_<link>: rows}`` for the three link kinds."""
     counts = frame["link"].value_counts() if len(frame) else pd.Series(dtype="int64")
     return {f"{prefix}_{kind}": int(counts.get(kind, 0)) for kind in COPY_LINK_KINDS}
 
@@ -3027,8 +3169,12 @@ def _print_copy_summary(dev: bool, result: dict[str, object], elapsed: float) ->
             **{f"candidates_{kind}": int(before.get(kind, 0)) for kind in COPY_LINK_KINDS},
             "linked_texts": len(kept),
             **_per_link(kept, "texts"),
-            "dropped_by_line_check": len(dropped),
-            **_per_link(dropped, "dropped"),
+            "failed_candidates": len(dropped),
+            "texts_with_a_failed_candidate": int(dropped["file_sha"].nunique()),
+            "linked_after_a_failed_candidate": int(
+                dropped["file_sha"].drop_duplicates().isin(kept["file_sha"]).sum()
+            ),
+            **_per_link(dropped, "failed"),
             "dropped_missing_text": int((dropped["reason"] == "missing_text").sum()),
             "copy_files": len(copies),
             **_per_link(copies, "files"),
@@ -3090,13 +3236,15 @@ def main() -> None:
     )
     parser.add_argument(
         "--only",
-        choices=["signatures", "rehost", "copies"],
-        help="run one part of stage 5; the default runs all three in order",
+        choices=["signatures", "full-signatures", "rehost", "copies"],
+        help="run one part of stage 5; the default runs all four in order",
     )
     args = parser.parse_args()
     dev, force = bool(args.dev), bool(args.force)
     if args.only in (None, "signatures"):
         run_signatures(dev, force)
+    if args.only in (None, "full-signatures"):
+        run_full_signatures(dev, force)
     if args.only in (None, "rehost"):
         run_rehost(dev, force)
     if args.only in (None, "copies"):

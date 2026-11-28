@@ -742,6 +742,25 @@ def build_change_profile(
     return pd.DataFrame(rows, columns=PROFILE_COLUMNS)
 
 
+def present_copy_keys(copies: pd.DataFrame) -> pd.DataFrame:
+    """``repo, path`` of the copies RQ2 and RQ3 report: ``presence == "present"``.
+
+    A present copy still exists and was measured from its own history. Copies
+    in deleted repos or folders and in repos stage 6 could not clone (the 3
+    crawler mirrors, errors) are measured but left out of the change profile.
+    Older copy tables without ``presence`` keep every copy.
+
+    >>> copies = pd.DataFrame({"repo": ["a/r", "m/mirror"], "path": ["SKILL.md"] * 2,
+    ...     "presence": ["present", "not_cloned"]})
+    >>> present_copy_keys(copies)["repo"].tolist()
+    ['a/r']
+    """
+    keys = copies.loc[:, ["repo", "path"]]
+    if "presence" in copies.columns:
+        keys = keys.loc[(copies["presence"] == "present").to_numpy()]
+    return keys.drop_duplicates().reset_index(drop=True)
+
+
 # Step 1: the copies and their texts
 
 
@@ -991,9 +1010,15 @@ def build_copy_measures(
     history_edits = (
         pd.concat(edits, ignore_index=True) if edits else pd.DataFrame(columns=HISTORY_EDIT_COLUMNS)
     )
-    # Step 5: the four populations, registry updates of the lineages that have copies
-    own_lineages = registry_changes["lineage_id"].isin(set(copies["lineage_id"]))
-    profile = build_change_profile(registry_changes.loc[own_lineages], history_edits, copy_changes)
+    # Step 5: the four populations, on present copies only (RQ2 population, see
+    # present_copy_keys); registry updates of the lineages those copies hold
+    present = present_copy_keys(copies)
+    present_changes = copy_changes.merge(present, on=["repo", "path"])
+    present_edits = history_edits.merge(present, on=["repo", "path"])
+    own_lineages = registry_changes["lineage_id"].isin(set(present_changes["lineage_id"]))
+    profile = build_change_profile(
+        registry_changes.loc[own_lineages], present_edits, present_changes
+    )
     counts = {
         "copies_selected": len(copies),
         "copies_compared": len(copy_changes),
@@ -1867,13 +1892,13 @@ def _state_shares(frame: pd.DataFrame) -> dict[str, float]:
 def shares_by_link(copy_changes: pd.DataFrame) -> pd.DataFrame:
     """Copies, substantive share and customised share for each link kind of stage 7.
 
-    A ``cluster`` link is a loose text match, so its copies differ from the origin
-    far more than an ``exact`` or ``near`` link. Reading the totals without this
-    split mixes the two.
+    A ``near_contained`` link is a looser text match, so its copies differ from the
+    origin far more than an ``exact`` link. Reading the totals without this split
+    mixes the two.
 
-    >>> rows = pd.DataFrame({"link": ["exact", "cluster", "cluster"],
+    >>> rows = pd.DataFrame({"link": ["exact", "near_contained", "near_contained"],
     ...     "state": ["unchanged", "substantive", "cosmetic"], "customized": [False, True, False]})
-    >>> float(shares_by_link(rows).set_index("link").loc["cluster", "share_substantive"])
+    >>> float(shares_by_link(rows).set_index("link").loc["near_contained", "share_substantive"])
     0.5
     """
     grouped = copy_changes.groupby("link")

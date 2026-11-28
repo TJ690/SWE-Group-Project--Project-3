@@ -248,3 +248,21 @@ def test_write_tables_and_main_skip(
     assert "share of copy files stale: 0.333" in capsys.readouterr().out
     summarize_results.main()
     assert "skip" in capsys.readouterr().out
+
+
+def test_rq2_rq3_keep_present_copies_and_rq1_counts_both(data: Path) -> None:
+    """r3 is in a mirror stage 6 could not clone: counted in RQ1, left out of RQ3 (G39)."""
+    copies = _copies().assign(presence=["present", "present", "not_cloned"])
+    copies.to_parquet(data / "data" / "copy_files.parquet", index=False)
+    presence = rq1_family_tables(dev=False)["rq1_presence"]
+    assert _row(presence, presence="all")["files"] == 3
+    assert _row(presence, presence="not_cloned")["files"] == 1
+    arrivals = rq1_family_tables(dev=False)["rq1_arrival_groups"]
+    assert _row(arrivals, arrival_group="all")[["files", "files_present"]].tolist() == [3, 2]
+    states = rq3_staleness_tables(dev=False)["rq3_copy_states"]
+    every = states.loc[(states["split"] == "arrival_group") & (states["group"] == "all")]
+    assert set(every["state"]) == {"stale", "up_to_date"}
+    assert every["files"].sum() == 2
+    population = scope_tables(dev=False)["sensitivity_population"].set_index("population")
+    assert population.loc["present", "staleness_copies"] == 2
+    assert population.loc["all_measured", "staleness_copies"] == 3

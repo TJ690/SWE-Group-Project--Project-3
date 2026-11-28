@@ -281,6 +281,68 @@ def test_copy_dated_before_every_version_attaches_to_earliest_version() -> None:
     assert (tree.loc[tree["node_kind"] == "copy", "parent_id"] != "").all()
 
 
+def test_identical_text_hangs_on_its_version_whatever_the_date() -> None:
+    # b1 is v1's blob, first seen before v1 existed. b2 is v2's blob, first seen on
+    # v2's release day (a date tie is not "earlier"). P is an older, unrelated text:
+    # the date rule alone would hang b1 on P and b2 on v1.
+    signatures = book(
+        {"o/r::s#1": sig(1), "o/r::s#2": sig(2), "b1": sig(1), "b2": sig(2), "P": sig(7)}
+    )
+    earliest = stage.earliest_files(
+        files(
+            [
+                ("x/p", "p", "P", "2025-11-01"),
+                ("x/h", "p", "b1", "2025-12-01"),
+                ("x/j", "p", "b2", "2026-03-01"),
+            ]
+        )
+    )
+    tree = stage.build_one_family_tree(
+        "o/r::s", texts("P", "b1", "b2"), earliest, versions(), roots(), signatures
+    )
+    assert parent(tree, "b1") == ("o/r::s#1", 1)
+    assert parent(tree, "b2") == ("o/r::s#2", 1)
+    rows = tree.set_index("node_id")
+    assert rows.loc["text:b1", "parent_similarity"] == 1.0
+    assert not rows.loc["text:b1", "approx"]
+
+
+def test_full_body_signature_keeps_lines_stage_5a_drops() -> None:
+    from skill_genealogy.find_copies import signature_for_text
+
+    body = "\n".join(f"step {i} of the popular skill reads the input file" for i in range(12))
+    common = set(body.lower().splitlines()[:11])
+    assert signature_for_text(body, common)[1] < stage.full_body_signature(body)[1]
+
+
+def test_tree_signatures_sign_once_and_resume(tmp_path, monkeypatch) -> None:
+    words = "alpha beta gamma delta epsilon zeta eta theta iota kappa"
+    artifacts = tmp_path / "artifacts.parquet"
+    pd.DataFrame(
+        {
+            "file_sha": ["d1", "d1", "d2", "r2"],
+            "content": [words, words, "---\nname: x\n---\n", words + " x"],
+        }
+    ).to_parquet(artifacts)
+    monkeypatch.setattr(stage.settings, "ARTIFACTS_GLOB", str(artifacts))
+    monkeypatch.setattr(stage, "tree_signatures_dir", lambda dev: tmp_path / "sig")
+    monkeypatch.setattr(stage.settings, "data_dir", lambda dev: tmp_path)
+    # r1 is in the registry texts table; r2 is not, so it is read from artifacts.
+    monkeypatch.setattr(stage, "read_texts", lambda path, blobs: {"r1": words + " registry"})
+    first = stage.build_tree_signatures(False, {"r1", "r2"}, {"d1", "d2"})
+    assert set(first["row"]) == {"r1", "r2", "d1"}
+    assert set(pd.read_parquet(tmp_path / "sig" / "empty_ids.parquet")["id"]) == {"d2"}
+
+    def fail(*_args, **_kwargs):
+        raise AssertionError("nothing should be read again")
+
+    monkeypatch.setattr(stage, "read_texts", fail)
+    monkeypatch.setattr(stage, "connect_duckdb", fail)
+    again = stage.build_tree_signatures(False, {"r1", "r2"}, {"d1", "d2"})
+    assert again["row"] == first["row"]
+    assert np.array_equal(again["matrix"], first["matrix"])
+
+
 def test_save_keeps_old_outputs_when_a_write_fails(tmp_path, monkeypatch) -> None:
     tree_path, summary_path = tmp_path / "t.parquet", tmp_path / "s.parquet"
     monkeypatch.setattr(stage, "family_tree_path", lambda dev: tree_path)

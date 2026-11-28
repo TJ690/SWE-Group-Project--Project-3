@@ -4,20 +4,20 @@ What: stage 7 gave every English text one family. This stage turns each family
 into a tree. A source family starts with its registry versions (generation 0,
 chained by version, or by ``copied_from_seq`` on a re-host). Every other text
 is a node whose parent is the most similar earlier node (MinHash share of
-equal values), so its generation is its parent's plus one. An independent
-family has no registry trunk: its root is the oldest dated text (the most
-copied one when no text has a date) and the other texts hang below it.
-Singletons and copier-only texts are leaves. A parent is the closest earlier
+equal values on the full body, no boilerplate removed), so its generation is
+its parent's plus one. A family without a registry trunk (none since G39
+dropped the independent kind) would be rooted at its oldest dated text.
+Texts with no known source and copier-only texts are leaves. A parent is the closest earlier
 text, not a proof of who copied whom.
 
 Inputs (dev or full data folder): ``families.parquet``, ``copy_files.parquet``
 (stage 7), ``lineage_versions.parquet``, ``lineage_roots.parquet`` (stage 4a,
-5b), ``registry_signatures.npz`` (5a). Full data folder (shared):
-``dataset_signatures/``. GitSkills ``artifacts`` for the dates of texts that
-are not copy files.
+5b). Stage 3 ``registry_history_texts.parquet`` and GitSkills ``artifacts``
+for the texts to sign and the dates of texts that are not copy files.
 
 Outputs: ``family_tree.parquet`` (one row per node) and
-``family_summary.parquet`` (one row per family).
+``family_summary.parquet`` (one row per family). Cache: ``tree_signatures/``
+(full-body signatures by blob, reused by the next run).
 
 Run: ``python -m skill_genealogy.build_family_trees [--dev] [--force]
 [--skip-families-over N]``. Design note: docs/skill_genealogy/design/.
@@ -35,6 +35,7 @@ import numpy as np
 import pandas as pd
 
 from skill_genealogy import settings
+from skill_genealogy.build_registry_lineages import read_texts
 from skill_genealogy.file_helpers import (
     build_arg_parser,
     check_inputs_exist,
@@ -48,14 +49,23 @@ from skill_genealogy.file_helpers import (
 from skill_genealogy.find_copies import (
     DUCKDB_MEMORY_LIMIT,
     DUCKDB_TEMP_LIMIT,
+    SIGNATURE_CHUNK_ROWS,
+    _as_text,
+    _iter_text_chunks,
     _load_one,
+    _open_sign_pool,
+    _pack_signatures,
     _quote_path,
+    _sign_many,
     _signature_files,
+    _write_signature_file,
     dataset_signatures_dir,
     lineage_roots_path,
     load_signatures,
     registry_signatures_path,
+    signature_for_text,
 )
+from skill_genealogy.find_copies import _texts_path as _registry_texts_path
 
 TREE_COLUMNS = [
     "family_id",
@@ -71,7 +81,7 @@ TREE_COLUMNS = [
     "approx",
 ]
 # Kinds that are always one leaf per text (no comparison is made).
-LEAF_KINDS = ("singleton", "copier_seen")
+LEAF_KINDS = ("no_source", "copier_seen")
 # A family reports progress every this many members (and the run at most every 30 seconds).
 TICK_MEMBERS = 500
 
@@ -444,8 +454,10 @@ def build_one_family_tree(
     ``max_earlier`` (default ``TREE_MAX_EARLIER_MEMBERS``) caps the earlier
     members a text is compared with: the most recent ones, plus every
     registry version released before it. A node that lost candidates has
-    ``approx`` true. A text dated before every registry version (and every other
-    text) attaches to the earliest registry version. Without a trunk the root
+    ``approx`` true. A text identical to a registry version attaches to the
+    earliest release of that blob, whatever its date (similarity 1). Any other
+    text dated before every registry version (and every other text) attaches
+    to the earliest registry version. Without a trunk the root
     member has no parent. ``tick(done, total)``
     is called every ``TICK_MEMBERS`` members so a very large family reports progress.
     """
@@ -486,11 +498,21 @@ def build_one_family_tree(
     approx = np.zeros(n, dtype=bool)
     member_ids = members["node_id"].to_numpy(dtype=object)
     member_blobs = members["blob"].astype(str).to_numpy(dtype=object)
+    # A text identical to a registry version hangs on it, whatever the dates: the
+    # earliest release of that blob (trunk positions are in release order).
+    identical: dict[str, int] = {}
+    for position, blob in enumerate(trunk_blobs):
+        identical.setdefault(str(blob), position)
 
     for i in range(n):
         if tick is not None and i % TICK_MEMBERS == 0:
             tick(i, n)
         if i == root_pos:
+            continue
+        same = identical.get(str(member_blobs[i]))
+        if same is not None:
+            parent_id[i] = str(trunk_ids[same])
+            similarity[i] = 1.0
             continue
         date = member_dates[i]
         if np.isnat(date):
@@ -534,7 +556,7 @@ def build_one_family_tree(
 
 
 def _build_leaf_nodes(texts: pd.DataFrame, earliest: pd.DataFrame) -> pd.DataFrame:
-    """One root node per text for singleton and copier-only families, in one frame."""
+    """One root node per text for no-source and copier-only families, in one frame."""
     merged = texts.loc[:, ["file_sha", "family_id"]].merge(earliest, on="file_sha", how="left")
     return pd.DataFrame(
         {
@@ -638,8 +660,7 @@ def read_inputs(dev: bool) -> dict[str, pd.DataFrame]:
             "copy_files": folder / "copy_files.parquet",
             "lineage_versions": folder / "lineage_versions.parquet",
             "lineage_roots": lineage_roots_path(dev),
-            "registry_signatures": registry_signatures_path(dev),
-            "dataset_signatures": dataset_signatures_dir(),
+            "registry_history_texts": _registry_texts_path(),
             "artifacts": settings.ARTIFACTS_GLOB,
         },
         {
@@ -647,8 +668,7 @@ def read_inputs(dev: bool) -> dict[str, pd.DataFrame]:
             "copy_files": f"python -m skill_genealogy.assign_families{flag}",
             "lineage_versions": f"python -m skill_genealogy.build_registry_lineages{flag}",
             "lineage_roots": f"python -m skill_genealogy.find_copies{flag}",
-            "registry_signatures": f"python -m skill_genealogy.find_copies --only signatures{flag}",
-            "dataset_signatures": "python -m skill_genealogy.find_copies --only signatures",
+            "registry_history_texts": "python -m skill_genealogy.download_registry_history",
             "artifacts": "python src/data/download_data.py",
         },
     )
@@ -679,12 +699,159 @@ def read_member_dates(dev: bool, wanted: pd.DataFrame) -> pd.DataFrame:
         con.close()
 
 
+# Parent signatures (A37b): the full body, no boilerplate removal
+
+
+# Query Q8.2: the content of the wanted texts, one row per blob, in blob order.
+DATASET_TEXTS_SQL = """
+SELECT artifacts.file_sha AS file_sha, any_value(artifacts.content) AS content
+FROM artifacts
+SEMI JOIN wanted_texts ON artifacts.file_sha = wanted_texts.file_sha
+WHERE artifacts.content IS NOT NULL
+GROUP BY artifacts.file_sha
+ORDER BY artifacts.file_sha
+"""
+# Chunk files of the registry texts (s90) and of the dataset texts (s91); the
+# names fit find_copies.PART_GLOB so the same loader reads them.
+REGISTRY_PART, DATASET_PART = 90, 91
+
+
+def tree_signatures_dir(dev: bool) -> Path:
+    """``tree_signatures/`` in the dev or full data folder: full-body signatures by blob."""
+    return settings.data_dir(dev) / "tree_signatures"
+
+
+def _empty_ids_path(folder: Path) -> Path:
+    """Blobs that were read and had no shingle, so a rerun does not read them again."""
+    return folder / "empty_ids.parquet"
+
+
+def full_body_signature(text: str) -> tuple[np.ndarray, int]:
+    """Stage 5a's signature with no line removed: normalise, body, 5-word shingles, MinHash.
+
+    Stage 5a drops every line held by 50 or more owners before signing, which
+    is right for finding copies across the dataset (it ignores shared
+    template text). Inside one family it is wrong: the lines of a skill that
+    thousands of repos copied are themselves held by 50 or more owners, so
+    its own text is removed and the parent score is computed on what is left.
+
+    >>> left = full_body_signature("alpha beta gamma delta epsilon zeta")
+    >>> right = full_body_signature("alpha beta gamma delta epsilon zeta")
+    >>> left[1] == 2 and bool(np.array_equal(left[0], right[0]))
+    True
+    """
+    return signature_for_text(text, set())
+
+
+def _next_chunk(folder: Path, part: int) -> int:
+    """The first free chunk number of one part prefix."""
+    taken = [int(p.stem.rsplit("_c", 1)[1]) for p in folder.glob(f"part_s{part:02d}_c?????.npz")]
+    return max(taken) + 1 if taken else 0
+
+
+def _sign_and_write(
+    folder: Path, part: int, ids: list[str], texts: list[str], pool: object | None
+) -> list[str]:
+    """Sign one batch, write it as the next chunk of ``part``; return the empty ids."""
+    signed = _sign_many(texts, set(), pool)
+    packed = _pack_signatures(ids, texts, signed)
+    _write_signature_file(
+        folder / f"part_s{part:02d}_c{_next_chunk(folder, part):05d}.npz", *packed
+    )
+    return [i for i, (_values, size) in zip(ids, signed, strict=True) if size <= 0]
+
+
+def build_tree_signatures(
+    dev: bool,
+    registry_blobs: set[str],
+    dataset_blobs: set[str],
+    progress: Progress | None = None,
+) -> dict[str, object]:
+    """Full-body signatures of every wanted blob, signing only the ones not on disk yet.
+
+    Registry blobs are read from the stage 3 texts table (query Q4.2) in
+    batches of ``LINEAGE_TEXT_BATCH``; dataset blobs, and registry blobs the
+    texts table lacks, from GitSkills ``artifacts`` (query Q8.2) in chunks of
+    ``SIGNATURE_CHUNK_ROWS``. Every chunk is written before the next is read,
+    so a stopped run continues where it stopped.
+
+    Outputs: ``{"row": blob -> matrix row, "matrix": uint32 [n, 128]}``.
+    """
+    folder = tree_signatures_dir(dev)
+    folder.mkdir(parents=True, exist_ok=True)
+    have = set(load_signatures(folder)[0]) if _signature_files(folder) else set()
+    empty_path = _empty_ids_path(folder)
+    empty = set(read_parquet(empty_path)["id"]) if empty_path.is_file() else set()
+    done = have | empty
+    new_empty: list[str] = []
+    missing_registry = sorted(registry_blobs - done)
+    missing_dataset = set(dataset_blobs - done)
+    pool = _open_sign_pool(set()) if missing_registry or missing_dataset else None
+    try:
+        batch = settings.LINEAGE_TEXT_BATCH
+        for start in range(0, len(missing_registry), batch):
+            blobs = missing_registry[start : start + batch]
+            texts = read_texts(_registry_texts_path(), blobs)
+            found = [b for b in blobs if b in texts]
+            missing_dataset.update(b for b in blobs if b not in texts)
+            new_empty += _sign_and_write(
+                folder, REGISTRY_PART, found, [texts[b] for b in found], pool
+            )
+            if progress is not None:
+                progress.stage(
+                    "signatures",
+                    f"registry {min(start + batch, len(missing_registry))}/{len(missing_registry)}",
+                )
+        if missing_dataset:
+            con = connect_duckdb()
+            try:
+                _limit_duckdb(con, dev)
+                glob = _quote_path(settings.ARTIFACTS_GLOB)
+                con.execute(f"CREATE VIEW artifacts AS SELECT * FROM read_parquet({glob})")
+                wanted = pd.DataFrame({"file_sha": sorted(missing_dataset)})
+                con.register("wanted_texts", wanted)
+                signed = 0
+                result = con.execute(DATASET_TEXTS_SQL)
+                for frame in _iter_text_chunks(result, SIGNATURE_CHUNK_ROWS):
+                    ids = [str(v) for v in frame["file_sha"].tolist()]
+                    texts = [_as_text(v) for v in frame["content"].tolist()]
+                    new_empty += _sign_and_write(folder, DATASET_PART, ids, texts, pool)
+                    signed += len(ids)
+                    if progress is not None:
+                        progress.stage("signatures", f"dataset {signed}/{len(missing_dataset)}")
+            finally:
+                con.close()
+    finally:
+        if pool is not None:
+            pool.close()
+            pool.join()
+    if new_empty:
+        write_parquet(pd.DataFrame({"id": sorted(empty | set(new_empty))}), empty_path, ["id"])
+    ids, signatures, _sizes = load_signatures(folder)
+    row: dict[str, int] = {}
+    for position, key in enumerate(ids):
+        row.setdefault(str(key), position)
+    return {"row": row, "matrix": signatures.astype(np.uint32)}
+
+
+def _limit_duckdb(con: object, dev: bool) -> None:
+    """Memory and temp caps of stage 5c, and no progress bar."""
+    temp = settings.data_dir(dev) / "duckdb_temp"
+    temp.mkdir(parents=True, exist_ok=True)
+    con.execute("SET enable_progress_bar = false")
+    con.execute("SET preserve_insertion_order = false")
+    con.execute(f"SET memory_limit = '{DUCKDB_MEMORY_LIMIT}'")
+    con.execute(f"SET max_temp_directory_size = '{DUCKDB_TEMP_LIMIT}'")
+    con.execute(f"SET temp_directory = {_quote_path(str(temp))}")
+
+
 def load_tree_signatures(
     dev: bool, file_shas: set[str], progress: Progress | None = None
 ) -> dict[str, object]:
-    """Registry signatures (by ``lineage#seq``) plus the wanted dataset rows (by blob sha).
+    """Stage 5a signatures (boilerplate removed): registry by ``lineage#seq``, dataset by blob.
 
-    Outputs: ``{"row": id -> matrix row, "matrix": uint32 [n, 128]}``.
+    No longer used for parents (see ``build_tree_signatures``); kept for comparing
+    the two scores. Outputs: ``{"row": id -> matrix row, "matrix": uint32 [n, 128]}``.
     """
     ids, signatures, _sizes = load_signatures(registry_signatures_path(dev))
     keys = list(ids)
@@ -761,16 +928,23 @@ def build_trees(
     )
     wanted = families.loc[~leaf & ~families["registry_self"].astype(bool)]
     wanted = wanted.loc[~wanted["family_id"].isin(skipped)]
-    progress.stage("signatures", f"loading for {wanted['file_sha'].nunique()} texts")
-    signatures = load_tree_signatures(dev, set(wanted["file_sha"]), progress)
-    progress.stage("signatures", f"{len(signatures['row'])} rows loaded")
-
     root_of = roots.set_index("lineage_id")["root_lineage"]
     versions = versions.assign(root_lineage=versions["lineage_id"].map(root_of))
+    built_families = set(wanted["family_id"])
+    registry_blobs = set(
+        versions.loc[versions["root_lineage"].isin(built_families), "blob"].dropna().astype(str)
+    )
+    member_blobs = set(wanted["file_sha"].astype(str))
+    progress.stage(
+        "signatures",
+        f"full-body signatures for {len(registry_blobs)} registry and {len(member_blobs)} texts",
+    )
+    signatures = build_tree_signatures(dev, registry_blobs, member_blobs, progress)
+    progress.stage("signatures", f"{len(signatures['row'])} rows loaded")
     versions_by = {k: v for k, v in versions.groupby("root_lineage")}
     roots_by = {k: v for k, v in roots.groupby("root_lineage")}
 
-    progress.stage("leaves", f"{int(leaf.sum())} singleton and copier-only texts")
+    progress.stage("leaves", f"{int(leaf.sum())} no-source and copier-only texts")
     frames = [_build_leaf_nodes(families.loc[leaf], earliest)]
     empty_versions, empty_roots = versions.iloc[0:0], roots.iloc[0:0]
     groups = list(wanted.groupby("family_id", sort=True))

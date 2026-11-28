@@ -6,9 +6,10 @@ a history that passes through a registry blob (``history_exact``) or starts
 near a registry text (``history_near``). Each copy file keeps its strongest
 link, the registry version it started from (chosen by date), and when and in
 which batch it arrived in its repo. Every English text then gets one family:
-a source lineage, a copier that holds it, an independent cluster or a
-singleton. Texts only a copier holds get a per-file date comparison with
-that copier. Stage 7b then takes the copies proven by their history
+a source lineage, a copier that holds it, or no known source. Texts only a
+copier holds get a per-file date comparison with that copier. History is read
+for every file stage 6 downloaded, also when stage 5c no longer links it, so
+a copy proven by its history keeps its link. Stage 7b then takes the copies proven by their history
 (``history_exact``) as a test set and measures how many of them each text
 method (exact, MinHash Jaccard, containment, line check) still finds.
 
@@ -16,11 +17,10 @@ Inputs (dev or full data folder): ``copy_candidates.parquet``,
 ``text_links.parquet``, ``copier_seen.parquet`` (stage 5c),
 ``lineage_versions.parquet``, ``lineages.parquet`` (stage 4a),
 ``lineage_roots.parquet``, ``repo_roles_final.parquet`` (stage 5b),
-``registry_signatures.npz`` (stage 5a) and ``copied_skill_history/`` (stage 6).
-Full data folder: ``skill_language.parquet``, ``registry_kinds.parquet``,
-``boilerplate_lines.parquet``, ``dataset_signatures/`` and the stage 3
-change rows. Also the GitSkills artifacts and repos and
-``src/data/derived/s2_clusters.parquet``.
+``full_registry_signatures.npz`` (stage 5a, full body) and
+``copied_skill_history/`` (stage 6). Full data folder: ``skill_language.parquet``,
+``registry_kinds.parquet``, ``full_dataset_signatures/`` and the stage 3
+change rows. Also the GitSkills artifacts and repos.
 
 Outputs (dev or full data folder): ``copy_files.parquet`` (one row per copy
 file), ``families.parquet`` (one row per English text),
@@ -69,19 +69,17 @@ from skill_genealogy.find_copies import (
     _sign_many,
     _signature_files,
     _texts_path,
-    boilerplate_path,
-    build_boilerplate_set,
     build_copy_band_index,
     choose_near_links,
     containment_estimates,
     copier_seen_path,
     copy_candidates_path,
-    dataset_signatures_dir,
+    full_dataset_signatures_dir,
+    full_registry_signatures_path,
     lineage_roots_path,
     lineages_path,
     load_signatures,
     registry_signature_table,
-    registry_signatures_path,
     repo_roles_final_path,
     search_copy_candidates,
     signature_for_text,
@@ -89,10 +87,10 @@ from skill_genealogy.find_copies import (
     version_table,
 )
 
-# Link kinds from strongest to weakest (rule 4). exact, near, near_contained
-# and cluster come from the current text (stage 5c); history_exact and
-# history_near from the copy's own history.
-LINK_ORDER = ("exact", "history_exact", "near", "near_contained", "history_near", "cluster")
+# Link kinds from strongest to weakest (rule 4). exact, near and near_contained
+# come from the current text (stage 5c); history_exact and history_near from
+# the copy's own history.
+LINK_ORDER = ("exact", "history_exact", "near", "near_contained", "history_near")
 # Links whose origin is the identical registry version.
 EXACT_LINKS = ("exact", "history_exact")
 # History rows of the folder's own SKILL.md. copy_source rows are the history
@@ -102,7 +100,10 @@ OWN_HISTORY_ROLES = ("own", "former_folder")
 HISTORY_SOURCES = ("copied", "none")
 # Arrival groups (A34c), in report order.
 ARRIVAL_GROUPS = ("chosen", "small_set", "bundle", "unknown")
-FAMILY_KINDS = ("source", "copier_seen", "independent", "singleton")
+# A text with neither a lineage nor a copier has no known source. Near-duplicate
+# clusters of such texts are not a family: one owner's generated variants and
+# chained clusters made that label misleading.
+FAMILY_KINDS = ("source", "copier_seen", "no_source")
 COPIER_RESULTS = ("repo_first", "copier_first", "no_date")
 # Origin-version pairs scored at once (128 values each).
 ORIGIN_SCORE_BLOCK = 200_000
@@ -150,6 +151,7 @@ COPY_FILE_COLUMNS = (
     "link",
     "link_similarity",
     "history_source",
+    "presence",
     "first_commit_date",
     "origin_seq",
     "origin_date",
@@ -362,8 +364,7 @@ GROUP BY registry_only.file_sha, registry_only.in_copier
 """
 
 # Query Q7.8, see code_flow/13_copy_families.md
-# Family per English text: source, copier_seen, then clusters of 2+ unclaimed
-# English texts at CLUSTER_LINK_THRESHOLD, else singleton.
+# Family per English text: source, then copier_seen, else no_source.
 ASSIGN_FAMILIES_SQL = """
 WITH english_texts AS (
     SELECT DISTINCT file_sha FROM skill_language WHERE is_english
@@ -380,36 +381,50 @@ claims AS (
     LEFT JOIN linked ON english_texts.file_sha = linked.file_sha
     LEFT JOIN registry_texts ON english_texts.file_sha = registry_texts.file_sha
     LEFT JOIN copier_texts ON english_texts.file_sha = copier_texts.file_sha
-),
-open_members AS (
-    SELECT
-        clusters.file_sha AS file_sha,
-        clusters.cluster_id AS cluster_id,
-        count(*) OVER (PARTITION BY clusters.cluster_id) AS open_texts
-    FROM clusters
-    JOIN claims ON clusters.file_sha = claims.file_sha
-    WHERE abs(clusters.threshold - {threshold}) < 1e-9
-      AND claims.root_lineage IS NULL
-      AND NOT claims.held_by_copier
 )
 SELECT
     claims.file_sha AS file_sha,
     CASE
         WHEN claims.root_lineage IS NOT NULL THEN claims.root_lineage
         WHEN claims.held_by_copier THEN 'copier:' || claims.file_sha
-        WHEN open_members.open_texts >= 2 THEN 'cluster:' || open_members.cluster_id
-        ELSE 'single:' || claims.file_sha
+        ELSE 'none:' || claims.file_sha
     END AS family_id,
     CASE
         WHEN claims.root_lineage IS NOT NULL THEN 'source'
         WHEN claims.held_by_copier THEN 'copier_seen'
-        WHEN open_members.open_texts >= 2 THEN 'independent'
-        ELSE 'singleton'
+        ELSE 'no_source'
     END AS family_kind,
     claims.best_link AS best_link,
     claims.registry_self AS registry_self
 FROM claims
-LEFT JOIN open_members ON claims.file_sha = open_members.file_sha
+"""
+
+# Query Q7.12, see code_flow/13_copy_families.md
+# English dataset files outside the registries in a folder stage 6 downloaded.
+# Their history can prove a copy that stage 5c no longer links.
+DOWNLOADED_FILES_SQL = """
+SELECT
+    artifacts.repo_full_name AS repo,
+    artifacts.path AS path,
+    any_value(artifacts.file_sha) AS file_sha,
+    coalesce(max(forks.is_fork), 0) = 1 AS is_fork
+FROM artifacts
+JOIN skill_language ON artifacts.file_sha = skill_language.file_sha
+JOIN download_targets
+  ON artifacts.repo_full_name = download_targets.repo
+ AND (
+    CASE WHEN contains(trim(artifacts.path, '/'), '/')
+         THEN regexp_replace(trim(artifacts.path, '/'), '/[^/]*$', '')
+         ELSE '.' END
+ ) = download_targets.skill_folder
+LEFT JOIN (
+    SELECT full_name, max(is_fork) AS is_fork FROM repos GROUP BY full_name
+) AS forks ON artifacts.repo_full_name = forks.full_name
+ANTI JOIN registry_repos ON artifacts.repo_full_name = registry_repos.repo
+WHERE skill_language.is_english
+  AND artifacts.repo_full_name IS NOT NULL
+  AND artifacts.path IS NOT NULL
+GROUP BY artifacts.repo_full_name, artifacts.path
 """
 
 # Query Q7.9, see code_flow/13_copy_families.md
@@ -500,8 +515,9 @@ def output_paths(dev: bool) -> dict[str, Path]:
 def read_inputs(con: duckdb.DuckDBPyConnection, dev: bool) -> dict[str, object]:
     """Check every input, register the large tables as views and load the small ones.
 
-    Views: ``artifacts``, ``repos``, ``skill_language``, ``clusters``,
-    ``changes`` (stage 6 change rows) and ``registry_changes`` (stage 3).
+    Views: ``artifacts``, ``repos``, ``skill_language``, ``changes`` (stage 6
+    change rows), ``download_targets`` (stage 6 folders) and
+    ``registry_changes`` (stage 3).
     Tables: ``registry_repos`` (every stage 3c registry) and ``copier_repos``
     (copiers; in dev only the dev registries' copiers, as stage 5c).
     Returns the version table (``version_table`` of stage 5b), the lineage
@@ -515,22 +531,21 @@ def read_inputs(con: duckdb.DuckDBPyConnection, dev: bool) -> dict[str, object]:
         "artifacts": settings.ARTIFACTS_GLOB,
         "repos": settings.REPOS_GLOB,
         "skill_language": full / "skill_language.parquet",
-        "clusters": settings.CLUSTERS_PATH,
         "registry_kinds": full / "registry_kinds.parquet",
         "registry_changes": _registry_changes_path(),
-        "boilerplate": boilerplate_path(),
-        "dataset_signatures": dataset_signatures_dir(),
+        "dataset_signatures": full_dataset_signatures_dir(),
         "lineages": lineages_path(dev),
         "lineage_versions": settings.data_dir(dev) / "lineage_versions.parquet",
         "lineage_roots": lineage_roots_path(dev),
         "repo_roles_final": repo_roles_final_path(dev),
-        "registry_signatures": registry_signatures_path(dev),
+        "registry_signatures": full_registry_signatures_path(dev),
         "copy_candidates": copy_candidates_path(dev),
         "text_links": text_links_path(dev),
         "copier_seen": copier_seen_path(dev),
         "changes": history / "copied_skill_history_changes.parquet",
         "history_texts": history / "copied_skill_history_texts.parquet",
         "history_status": history / "copied_skill_history_status.parquet",
+        "download_targets": history / "download_targets.parquet",
     }
     if dev:
         paths["dev_registries"] = full / "dev_registries.parquet"
@@ -541,26 +556,32 @@ def read_inputs(con: duckdb.DuckDBPyConnection, dev: bool) -> dict[str, object]:
             "artifacts": "python src/data/download_data.py",
             "repos": "python src/data/download_data.py",
             "skill_language": "python -m skill_genealogy.select_registries --force-languages",
-            "clusters": "main pipeline step 5a (skillsig-dedup)",
             "registry_kinds": "python -m skill_genealogy.label_registry_kinds",
             "registry_changes": "python -m skill_genealogy.download_registry_history",
-            "boilerplate": "python -m skill_genealogy.find_copies --only signatures",
-            "dataset_signatures": "python -m skill_genealogy.find_copies --only signatures",
+            "dataset_signatures": "python -m skill_genealogy.find_copies --only full-signatures",
             "lineages": f"python -m skill_genealogy.build_registry_lineages{flag}",
             "lineage_versions": f"python -m skill_genealogy.build_registry_lineages{flag}",
             "lineage_roots": f"{stage5} --only rehost",
             "repo_roles_final": f"{stage5} --only rehost",
-            "registry_signatures": f"{stage5} --only signatures",
+            "registry_signatures": f"{stage5} --only full-signatures",
             "copy_candidates": f"{stage5} --only copies",
             "text_links": f"{stage5} --only copies",
             "copier_seen": f"{stage5} --only copies",
             "changes": f"python -m skill_genealogy.download_copied_skill_history{flag}",
             "history_texts": f"python -m skill_genealogy.download_copied_skill_history{flag}",
             "history_status": f"python -m skill_genealogy.download_copied_skill_history{flag}",
+            "download_targets": f"python -m skill_genealogy.download_copied_skill_history{flag}",
             "dev_registries": "python -m skill_genealogy.select_registries",
         },
     )
-    for name in ("artifacts", "repos", "skill_language", "clusters", "changes", "registry_changes"):
+    for name in (
+        "artifacts",
+        "repos",
+        "skill_language",
+        "changes",
+        "download_targets",
+        "registry_changes",
+    ):
         con.execute(
             f"CREATE OR REPLACE VIEW {name} AS "
             f"SELECT * FROM read_parquet({_quote_path(str(paths[name]))})"
@@ -769,22 +790,20 @@ def _as_file_links(frame: pd.DataFrame) -> pd.DataFrame:
 # Step 4: signatures of the copy texts
 
 
-def collect_text_signatures(
-    wanted: set[str], history_texts: Path, boilerplate: set[str]
-) -> dict[str, object]:
-    """MinHash signatures of the given texts (blob shas), as one lookup table.
+def collect_text_signatures(wanted: set[str], history_texts: Path) -> dict[str, object]:
+    """Full-body MinHash signatures of the given texts (blob shas), as one lookup table.
 
     A text that is a dataset text already has a signature in
-    ``dataset_signatures/`` (stage 5a); it is read from there. Other texts
+    ``full_dataset_signatures/`` (stage 5a); it is read from there. Other texts
     (older versions in a copy history) are read from the stage 6 texts table
-    and signed the stage 5a way (boilerplate removed), ``HISTORY_SIGN_BATCH``
+    and signed the same way (full body, nothing removed), ``HISTORY_SIGN_BATCH``
     at a time. A text with no shingle left, or with no stored text, has no
     signature.
 
     Outputs: ``{"ids", "row" (sha -> row), "signatures" uint32 [n, 128], "sizes"}``.
     """
     ids, blocks, size_blocks = [], [], []
-    for path in _signature_files(dataset_signatures_dir()):
+    for path in _signature_files(full_dataset_signatures_dir()):
         part_ids, signatures, sizes = _load_one(path)
         keep = np.flatnonzero(pd.Index(part_ids).isin(pd.Index(list(wanted))))
         ids.extend(part_ids[row] for row in keep)
@@ -792,7 +811,7 @@ def collect_text_signatures(
         size_blocks.append(sizes[keep])
     missing = sorted(wanted - set(ids))
     print(f"signatures: {len(ids)} from stage 5a, {len(missing)} to sign", flush=True)
-    signed_ids, signed, signed_sizes = sign_history_texts(missing, history_texts, boilerplate)
+    signed_ids, signed, signed_sizes = sign_history_texts(missing, history_texts, set())
     ids.extend(signed_ids)
     blocks.append(signed)
     size_blocks.append(signed_sizes)
@@ -804,7 +823,8 @@ def sign_history_texts(
 ) -> tuple[list[str], np.ndarray, np.ndarray]:
     """Sign copy-history texts in batches; return ids, ``uint32`` signatures and sizes.
 
-    Texts with no shingle after boilerplate removal, or not stored, are left out.
+    Texts with no shingle (after removing ``boilerplate`` lines, if any), or
+    not stored, are left out.
     """
     from skill_genealogy.build_registry_lineages import read_texts
 
@@ -899,10 +919,10 @@ def text_link_rows(copies: pd.DataFrame, versions: pd.DataFrame) -> pd.DataFrame
     """Each copy file's stage 5c link as a candidate (``FILE_LINK_COLUMNS``).
 
     ``link_similarity`` is the score that admitted the link: 1.0 for exact,
-    the Jaccard for near, the containment for near_contained and the
-    line-check share for cluster (a cluster pair was never scored).
+    the Jaccard for near and the containment for near_contained. Files with
+    no stage 5c link (history only) give no row.
     """
-    rows = copies.merge(
+    rows = copies.loc[copies["link"].notna()].merge(
         versions.loc[:, ["lineage_id", "version_seq", "release_date"]],
         on=["lineage_id", "version_seq"],
         how="left",
@@ -911,7 +931,6 @@ def text_link_rows(copies: pd.DataFrame, versions: pd.DataFrame) -> pd.DataFrame
         "exact": pd.Series(1.0, index=rows.index),
         "near": rows["jaccard"],
         "near_contained": rows["containment"],
-        "cluster": rows["similarity_verified"],
     }
     rows["link_similarity"] = np.nan
     for kind, values in similarity.items():
@@ -924,18 +943,18 @@ def text_link_rows(copies: pd.DataFrame, versions: pd.DataFrame) -> pd.DataFrame
 def pick_strongest_link(file_links: pd.DataFrame) -> pd.DataFrame:
     """One link per copy file: the first in ``LINK_ORDER``, then the oldest version.
 
-    Order: exact, history_exact, near, near_contained, history_near, cluster.
+    Order: exact, history_exact, near, near_contained, history_near.
     A tie (same kind) goes to the oldest release, then ``lineage_id``, then
     ``version_seq``. Copiers have no lineages, so no copier can win.
 
-    >>> links = pd.DataFrame({"repo": ["a/r"] * 6, "path": ["SKILL.md"] * 6,
-    ...     "lineage_id": ["C", "HN", "NC", "N", "HE", "E"], "version_seq": [1] * 6,
-    ...     "release_date": pd.to_datetime(["2026-01-01"] * 6, utc=True),
-    ...     "link": ["cluster", "history_near", "near_contained", "near", "history_exact", "exact"],
-    ...     "link_similarity": [0.6, 0.9, 0.9, 0.9, 1.0, 1.0]})
+    >>> links = pd.DataFrame({"repo": ["a/r"] * 5, "path": ["SKILL.md"] * 5,
+    ...     "lineage_id": ["HN", "NC", "N", "HE", "E"], "version_seq": [1] * 5,
+    ...     "release_date": pd.to_datetime(["2026-01-01"] * 5, utc=True),
+    ...     "link": ["history_near", "near_contained", "near", "history_exact", "exact"],
+    ...     "link_similarity": [0.9, 0.9, 0.9, 1.0, 1.0]})
     >>> pick_strongest_link(links)["link"].tolist()
     ['exact']
-    >>> pick_strongest_link(links.iloc[:5])["link"].tolist()
+    >>> pick_strongest_link(links.iloc[:4])["link"].tolist()
     ['history_exact']
     """
     ranked = file_links.assign(link_rank=file_links["link"].map(LINK_ORDER.index))
@@ -993,7 +1012,44 @@ def attach_file_facts(
     )
     files["origin_text"] = files["first_blob"].fillna(files["file_sha"])
     files["is_fork"] = files["is_fork"].fillna(False).astype(bool)
-    return files.drop(columns=["registry_repo", "first_blob", "history_first_date"])
+    status = tables.get("history_status")
+    if status is None:
+        status = pd.DataFrame({"repo": [], "status": []}, dtype="object")
+    status = status.drop_duplicates("repo").rename(columns={"status": "_download"})
+    files = files.merge(status, on="repo", how="left")
+    files["presence"] = file_presence(files["history_source"], files["_download"])
+    return files.drop(columns=["registry_repo", "first_blob", "history_first_date", "_download"])
+
+
+# Stage 6 download status -> presence of a copy file without its own history.
+PRESENCE_BY_DOWNLOAD = {
+    "gone": "repo_gone",
+    "ok": "folder_gone",
+    "too_large": "not_cloned",
+    "error": "not_cloned",
+    "empty": "not_cloned",
+}
+
+
+def file_presence(history_source: pd.Series, download_status: pd.Series) -> pd.Series:
+    """Whether a copy file still exists and was measured from its own history.
+
+    ``present``: stage 6 downloaded its folder's history. Otherwise by the
+    repo's stage 6 status: ``repo_gone`` (deleted or private), ``folder_gone``
+    (repo cloned, folder no longer there), ``not_cloned`` (too large, error,
+    empty: the 3 crawler mirrors are here), ``not_downloaded`` (never a stage 6
+    target, e.g. a copy found after stage 6 ran). RQ2 and RQ3 use only
+    ``present`` copies; RQ1 reports all copies and the present ones.
+
+    >>> file_presence(pd.Series(["copied", "none", "none", "none", "none"]),
+    ...     pd.Series(["ok", "gone", "ok", "too_large", None])).tolist()
+    ['present', 'repo_gone', 'folder_gone', 'not_cloned', 'not_downloaded']
+    """
+    other = download_status.map(PRESENCE_BY_DOWNLOAD).fillna("not_downloaded")
+    return pd.Series(
+        np.where(history_source.to_numpy() == "copied", "present", other.to_numpy()),
+        index=history_source.index,
+    )
 
 
 def _owner(repos: pd.Series) -> pd.Series:
@@ -1284,11 +1340,8 @@ def build_text_families(
        version: that version's root lineage, ``source``;
     3. an unlinked text that a copier holds (``copier_seen`` of stage 5c, or a
        registry-only text inside a copier): ``copier:<file_sha>``,
-       ``copier_seen``. Checked before clusters: a crawled text is not
-       independent work;
-    4. an unclaimed text in an ``s2_clusters`` cluster (0.80) with at least
-       one other unclaimed English text: ``cluster:<id>``, ``independent``;
-    5. else ``single:<file_sha>``, ``singleton``.
+       ``copier_seen``;
+    4. else ``none:<file_sha>``, ``no_source``.
 
     Inputs: a connection from ``read_inputs`` with ``copier_texts``,
     ``version_roots`` and ``root_owners``; the copy files; ``dev`` (unused
@@ -1298,8 +1351,7 @@ def build_text_families(
     _create_table(con, "linked", best_link_per_text(copy_files))
     con.execute(f"CREATE OR REPLACE TEMP TABLE english_files AS {ENGLISH_FILES_SQL}")
     con.execute(f"CREATE OR REPLACE TEMP TABLE registry_texts AS {REGISTRY_TEXTS_SQL}")
-    sql = ASSIGN_FAMILIES_SQL.format(threshold=float(settings.CLUSTER_LINK_THRESHOLD))
-    con.execute(f"CREATE OR REPLACE TEMP TABLE text_families AS {sql}")
+    con.execute(f"CREATE OR REPLACE TEMP TABLE text_families AS {ASSIGN_FAMILIES_SQL}")
     counts = con.execute(FAMILY_COUNTS_SQL).df()
     families = con.execute("SELECT * FROM text_families").df()
     families = families.merge(counts, on="family_id", how="left")
@@ -1483,8 +1535,8 @@ def score_methods_on_pair(
     """Which text methods find a proven copy: a method finds it when any lineage version passes.
 
     For each registry version: exact = same ``normalized_sha`` (the stage 4a
-    version key); Jaccard and containment from the stage 5a signatures
-    (boilerplate removed, 5-word shingles, 128 values); line check = share of
+    version key); Jaccard and containment from full-body signatures
+    (5-word shingles, 128 values, as stage 5c); line check = share of
     registry body lines the copy still has. ``any_text_method`` is the or of
     the four. This is the plain version; ``score_proven_pairs`` is the fast
     one, tested to agree.
@@ -1818,6 +1870,10 @@ def print_run_summary(outputs: dict[str, pd.DataFrame], elapsed: float) -> None:
             f"files_history_{source}": int((copy_files["history_source"] == source).sum())
             for source in HISTORY_SOURCES
         },
+        **{
+            f"files_presence_{kind}": int((copy_files["presence"] == kind).sum())
+            for kind in ("present", *dict.fromkeys(PRESENCE_BY_DOWNLOAD.values()), "not_downloaded")
+        },
         "files_inherited_history_links": int(outputs.get("inherited_links", 0)),
         "copied_before_release": int(copy_files["copied_before_release"].sum()),
         "origin_no_date_files": no_date,
@@ -1849,6 +1905,27 @@ def print_run_summary(outputs: dict[str, pd.DataFrame], elapsed: float) -> None:
     print_recall(outputs["link_method_recall"], outputs["proven_pairs"])
 
 
+def add_downloaded_files(con: duckdb.DuckDBPyConnection, copies: pd.DataFrame) -> pd.DataFrame:
+    """The stage 5c copy files plus files of stage 6 folders that stage 5c does not link.
+
+    Stage 6 downloaded the folders of the copies an earlier stage 5c linked.
+    When stage 5c changes (G39 dropped the cluster vote), a file can lose its
+    text link while its history still proves a copy. Such a file is added
+    with no link (query Q7.12); it becomes a copy file only if a history link
+    wins (``history_exact`` or ``history_near``).
+    """
+    downloaded = con.execute(DOWNLOADED_FILES_SQL).df()
+    extra = downloaded.merge(
+        copies.loc[:, ["repo", "path"]], on=["repo", "path"], how="left", indicator=True
+    )
+    extra = extra.loc[extra["_merge"] == "left_only"].drop(columns=["_merge"])
+    if extra.empty:
+        return copies
+    extra = extra.reindex(columns=copies.columns)
+    extra["is_fork"] = extra["is_fork"].fillna(False).astype(bool)
+    return pd.concat([copies, extra], ignore_index=True)
+
+
 def build_families(dev: bool) -> dict[str, pd.DataFrame]:
     """Stage 7 steps 1-10; returns the six output tables. Nothing is written."""
     work_dir = Path(tempfile.mkdtemp(prefix="genealogy_families_"))
@@ -1859,7 +1936,12 @@ def build_families(dev: bool) -> dict[str, pd.DataFrame]:
         print("Step 1: read inputs", flush=True)
         tables = read_inputs(con, dev)
         versions: pd.DataFrame = tables["versions"]
-        copies: pd.DataFrame = tables["copies"]
+        copies = add_downloaded_files(con, tables["copies"])
+        print(
+            f"copy files: {len(tables['copies'])} from stage 5c, "
+            f"{len(copies) - len(tables['copies'])} more with a stage 6 history only",
+            flush=True,
+        )
         # Step 2: copy histories (Q7.1-Q7.3)
         histories = read_copy_histories(dev, copies)
         history_files = len(histories.loc[:, ["repo", "path"]].drop_duplicates())
@@ -1880,13 +1962,10 @@ def build_families(dev: bool) -> dict[str, pd.DataFrame]:
         newest = newest_history_blobs(histories.merge(history_exact.loc[:, ["repo", "path"]]))
         wanted = set(first["blob"]) | set(copies.loc[copies["link"] != "exact", "file_sha"])
         wanted |= set(newest["blob"])
-        boilerplate = build_boilerplate_set(
-            read_parquet(boilerplate_path()), settings.BOILERPLATE_MIN_OWNERS
-        )
-        text_sigs = collect_text_signatures(wanted, tables["paths"]["history_texts"], boilerplate)
+        text_sigs = collect_text_signatures(wanted, tables["paths"]["history_texts"])
         print(f"Step 4: signatures of {len(text_sigs['ids'])} copy texts", flush=True)
         # Step 5: history_near links (A31)
-        reg_ids, reg_signatures, reg_sizes = load_signatures(registry_signatures_path(dev))
+        reg_ids, reg_signatures, reg_sizes = load_signatures(full_registry_signatures_path(dev))
         registry_sigs = registry_signature_table(versions, reg_ids, reg_signatures, reg_sizes)
         registry_sigs["index"] = build_copy_band_index(registry_sigs["signatures"])
         history_near = find_history_near_links(histories, registry_sigs, open_files, text_sigs)
@@ -1898,6 +1977,8 @@ def build_families(dev: bool) -> dict[str, pd.DataFrame]:
         winners = pick_strongest_link(
             pd.concat([text_links, history_exact, history_near], ignore_index=True)
         )
+        # A history-only file without a winning link is not a copy.
+        copies = copies.merge(winners.loc[:, ["repo", "path"]], on=["repo", "path"])
         dates = read_dataset_dates(con, copies)
         copy_files = attach_file_facts(winners, copies, histories, tables, dates)
         print("Step 6: strongest link per file", flush=True)
