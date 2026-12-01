@@ -71,6 +71,54 @@ The study is about AI involvement in `SKILL.md` files, so two rules apply throug
 - Revised research wording was compared with saved numerical outputs. Tests and interpretation edits do not verify true authorship or replace independent human review.
 - The requirement audit did not execute a fresh end-to-end pipeline rebuild. That verification remains separate from the passing tests.
 
+# AI Tool Usage Log — Sprint 3
+
+This document tracks all AI tool usage across Sprint 3 for code updates, documentation assistance, and testing, in compliance with project transparency and verification guidelines.
+
+## Verification Policy
+
+Every AI-generated contribution (code updates, documentation, or test scripts) was independently inspected, compiled, executed, and verified by the designated team member before integration into the repository.
+
+---
+
+## Sprint 3 Member Entries
+
+### 1\. Jayden Cathey
+
+* **AI Tools Used:** ChatGPT (GPT-4o), GitHub Copilot
+* **Scope of Usage:**  
+  * **Documentation:** Assisted in drafting and refining presentation slides (Slides 1–3) on ecosystem staleness, propagation risks, and problem framing.
+  * **Testing &amp; Verification Support:** Reviewed dataset staleness test metrics (e.g., 17,005 lagging repositories).
+* **Verification &amp; Validation:**  
+  * Cross-checked all numerical claims and percentages against DuckDB query outputs in `results/evaluations/`.
+  * Verified slide bullet points against primary registry source files to ensure no ungrounded claims were introduced.
+
+---
+
+### 2\. Terry (TJ690)
+
+* **AI Tools Used:** Claude Code, ChatGPT (GPT-4o)
+* **Scope of Usage:**  
+  * **Code Updates:** Assisted in writing and updating the subgroup threshold evaluation script (`subgroups.py`).
+  * **Documentation:** Helped draft the subgroup stability documentation section for `THREATS_TO_VALIDITY.md` and speaker notes for Slides 4–7.
+  * **Testing:** Ran compilation checks and executed sandbox test runs on dataset files.
+* **Verification &amp; Validation:**  
+  * Compiled `subgroups.py` using `py_compile` and verified exit codes.
+  * Executed test runs against DuckDB Parquet data files and inspected output schemas in `results/evaluations/threshold_sensitivity_subgroups.csv` and `.json`.
+  * Spot-checked inter-rater reliability figures against raw evaluation records.
+
+---
+
+### 3\. Venkat Repaka
+
+* **AI Tools Used:** Claude Code, GitHub Copilot
+* **Scope of Usage:**  
+  * **Code Updates:** Assisted in structuring and updating DuckDB SQL pipeline queries (`db/`) and dataset mining automation.
+  * **Testing:** Assisted in writing and updating automated test scripts to validate data pipeline execution.
+  * **Documentation:** Documented dataset parameters (3.8M files, 4,806 primary collections) for Slide 10.
+* **Verification &amp; Validation:**  
+  * Ran full automated test suites via `python -m pytest`.
+  * Inspected output schema and record counts in `generated_data/` to verify query accuracy.
 **Remaining disclosure limits:** This entry records work visible in the current chat. It does not establish complete AI-session history, independently verify earlier tool/model claims, or certify that all generated work has received a separate human review.
 
 ## How to add an entry
