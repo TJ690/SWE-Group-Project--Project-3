@@ -1,0 +1,8 @@
+dimension,group,substantive_pct
+link,exact,0.8
+link,near,26.1
+link,history_exact,36.3
+link,near_contained,99.5
+arrival,chosen (1-4 folders),21.2
+arrival,small set (5-19),14.0
+arrival,bundle (20+),5.3

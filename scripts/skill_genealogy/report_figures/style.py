@@ -1,4 +1,4 @@
-"""Shared settings for the presentation figures: matplotlib's standard colours and font.
+"""Shared settings for the report figures: matplotlib's standard colours and font.
 
 Sizes are given in slide pixels. Each figure is drawn at 100 dpi, so one
 figure inch is 100 slide pixels, and saved at 2x for sharp text.
@@ -18,7 +18,6 @@ MUTED = "dimgray"
 SIENNA = "tab:blue"     # main series
 TAN = "tab:orange"      # second series
 RULE = "tab:gray"
-CREAM = "white"
 
 DPI = 100
 SAVE_SCALE = 2

@@ -1,0 +1,5 @@
+population,changes,substantive_pct,adds_command_pct,adds_network_reference_pct
+Registry updates,232132,39.1,12.4,6.7
+Copy syncs to a registry version,20991,48.1,19.0,8.5
+Copy local edits,127522,31.5,9.2,4.6
+Copy against origin,996094,7.6,2.0,1.2

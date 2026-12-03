@@ -14,7 +14,7 @@ tables also need the copy's own git history (copy_changes.current_basis =
 another branch), so their arrival is unknown and they are left out of both tables. Each image is
 drawn at the width it has on the slide, so text sizes are slide pixels.
 
-Run: .venv/bin/python scripts/skill_genealogy/presentation/make_result_tables.py --out <folder>
+Run: .venv/bin/python -m scripts.skill_genealogy.report_figures.make_result_tables --out <folder>
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from pathlib import Path
 import duckdb
 from matplotlib.patches import Rectangle
 
-from style import INK, MUTED, figure, font, save
+from .style import INK, MUTED, figure, font, save
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA = ROOT / "src" / "data" / "skill_genealogy"

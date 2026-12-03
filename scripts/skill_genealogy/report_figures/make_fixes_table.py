@@ -6,7 +6,7 @@ two or more lines the fix took out. The fixes shown are chosen by hand in ``CHOS
 (lineage, fix version, a plain description of the change); every number is read from
 the data.
 
-Run: .venv/bin/python scripts/skill_genealogy/presentation/make_fixes_table.py --out <folder>
+Run: .venv/bin/python -m scripts.skill_genealogy.report_figures.make_fixes_table --out <folder>
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from pathlib import Path
 
 from matplotlib.patches import Rectangle
 
-from style import INK, MUTED, figure, font, save
+from .style import INK, MUTED, figure, font, save
 
 ROOT = Path(__file__).resolve().parents[3]
 _spec = importlib.util.spec_from_file_location(

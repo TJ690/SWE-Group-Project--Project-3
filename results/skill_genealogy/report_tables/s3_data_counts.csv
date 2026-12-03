@@ -1,0 +1,13 @@
+item,count,share_pct,repos
+Distinct skill texts in GitSkills,1877981,,
+English texts (used),1633285,87.0,
+English texts outside the registries,1576434,,
+Registries chosen by rule,4806,,
+Source registries,4060,,
+Copier registries (crawlers and catalogues),702,,
+Unclear registries (treated as sources),44,,
+English registry skills (lineages),188787,,
+Registry text versions,817485,,
+Copy files found in the dataset,1443524,,
+Repositories holding a copy,62613,,
+"Copy files still online, with their own history (RQ2, RQ3)",1094213,,54107

@@ -1,0 +1,6 @@
+method,recall_pct,recall_changed_since_crawl_pct
+exact (normalised text),16.9,24.8
+MinHash Jaccard >= 0.80,91.9,76.2
+containment >= 0.80,97.6,89.2
+line check >= 0.50,98.4,93.0
+any method,98.5,93.1

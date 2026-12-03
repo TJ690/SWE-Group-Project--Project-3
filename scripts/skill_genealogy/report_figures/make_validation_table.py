@@ -10,7 +10,7 @@ Every number is read from saved outputs, nothing is typed in:
 - logs/missed_copies.parquet  a random sample of 30,000 texts with no source, searched
   again with a looser search (scripts/skill_genealogy/checks/missed_copies.py)
 
-Run: .venv/bin/python scripts/skill_genealogy/presentation/make_validation_table.py --out <folder>
+Run: .venv/bin/python -m scripts.skill_genealogy.report_figures.make_validation_table --out <folder>
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from pathlib import Path
 import pandas as pd
 from matplotlib.patches import Rectangle
 
-from style import INK, MUTED, RULE, figure, font, save
+from .style import INK, MUTED, RULE, figure, font, save
 
 ROOT = Path(__file__).resolve().parents[3]
 DATA = ROOT / "src" / "data" / "skill_genealogy"

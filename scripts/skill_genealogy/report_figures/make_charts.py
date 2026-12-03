@@ -3,7 +3,7 @@
 Every number in a chart is computed here from src/data/skill_genealogy/*.parquet,
 so rerunning after a pipeline run refreshes the slides.
 
-    .venv/bin/python scripts/skill_genealogy/presentation/make_charts.py --out <folder>
+    .venv/bin/python -m scripts.skill_genealogy.report_figures.make_charts --out <folder>
 """
 
 import argparse
@@ -11,7 +11,7 @@ from pathlib import Path
 
 import duckdb
 
-from style import (
+from .style import (
     INK, MUTED, RULE, SIENNA, TAN, bare, figure, font, save, short, swatch,
 )
 
