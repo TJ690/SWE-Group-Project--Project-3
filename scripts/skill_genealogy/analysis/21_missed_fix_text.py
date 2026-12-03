@@ -61,10 +61,11 @@ def lines(text: str | None) -> set[str]:
     return out
 
 
-def main() -> None:
-    con = duckdb.connect()
-    con.execute("SET memory_limit = '6GB'; SET threads = 8")
+def missed_fix_rows(con) -> pd.DataFrame:
+    """One row per behind copy that missed a targeted fix, with what its text shows (Q10.15-Q10.17).
 
+    Also used by 26_report_tables.py, so the report's count and this script agree.
+    """
     # Q10.15: targeted fix releases, and the behind copies that missed at least one.
     con.execute(f"""
         CREATE TEMP TABLE commits AS
@@ -151,10 +152,16 @@ def main() -> None:
             else:
                 status = "has the fix's change" if tested else "fix changed no comparable line"
                 out_rows.append((repo, path, same_owner, status, None, None, 0))
-    res = pd.DataFrame(
+    return pd.DataFrame(
         out_rows,
         columns=["repo", "path", "same_owner", "status", "fix_seq", "days_since_fix", "lines"],
     )
+
+
+def main() -> None:
+    con = duckdb.connect()
+    con.execute("SET memory_limit = '6GB'; SET threads = 8")
+    res = missed_fix_rows(con)
     con.register("res", res)
 
     def show(title: str, sql: str) -> None:

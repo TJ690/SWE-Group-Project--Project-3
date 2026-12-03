@@ -52,18 +52,13 @@ def show(con, title: str, sql: str, params: list | None = None) -> None:
     print(con.execute(sql, params or []).df().to_string(index=False))
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--lineage", default=LINEAGE)
-    parser.add_argument("--fix-seq", type=int, default=FIX_SEQ)
-    parser.add_argument("--marker", default=MARKER, help="text only the pre-fix versions hold")
-    args = parser.parse_args()
-    lineage, fix_seq, marker = args.lineage, args.fix_seq, args.marker
+def prepare(con, lineage: str, fix_seq: int, marker: str, verbose: bool = True):
+    """Create the temp tables ``versions`` and ``copies`` (Q10.11, Q10.12) and return the
+    fix's release date. Refuses a marker that is not in exactly the versions before the fix.
+
+    Also used by 26_report_tables.py for the report's example.
+    """
     like = f"%{marker}%"
-
-    con = duckdb.connect()
-    con.execute("SET memory_limit = '6GB'; SET threads = 8")
-
     # Q10.11: every version of the lineage, with the marker test and the commit subject.
     con.execute(
         f"""
@@ -77,13 +72,14 @@ def main() -> None:
         WHERE v.lineage_id = ?""",
         [like, lineage],
     )
-    show(
-        con,
-        f"Q10.11 Versions of {lineage}: does the text contain '{marker}'?",
-        """SELECT version_seq, strftime(release_date, '%Y-%m-%d') released, has_marker,
-                  left(subject, 80) commit_subject
-           FROM versions ORDER BY version_seq""",
-    )
+    if verbose:
+        show(
+            con,
+            f"Q10.11 Versions of {lineage}: does the text contain '{marker}'?",
+            """SELECT version_seq, strftime(release_date, '%Y-%m-%d') released, has_marker,
+                      left(subject, 80) commit_subject
+               FROM versions ORDER BY version_seq""",
+        )
     bad = con.execute(
         "SELECT count(*) FROM versions WHERE (version_seq < ?) <> has_marker", [fix_seq]
     ).fetchone()[0]
@@ -95,7 +91,8 @@ def main() -> None:
     fix_date = con.execute(
         "SELECT release_date FROM versions WHERE version_seq = ?", [fix_seq]
     ).fetchone()[0]
-    print(f"\nFix: v{fix_seq}, released {fix_date:%Y-%m-%d}.")
+    if verbose:
+        print(f"\nFix: v{fix_seq}, released {fix_date:%Y-%m-%d}.")
 
     # Q10.12: direct copies, their presence and state, and the marker in their current text.
     con.execute(
@@ -111,10 +108,11 @@ def main() -> None:
         WHERE cf.lineage_id = ?""",
         [like, lineage],
     )
-    show(
-        con,
-        "Q10.12 Count trail: direct copy files → still has the old step",
-        f"""
+    return fix_date
+
+
+# Q10.12: the count trail from every direct copy file to the live copies with the old step.
+COUNT_TRAIL_SQL = f"""
         SELECT 'direct copy files found' step, count(*) files, count(DISTINCT repo) repos
           FROM copies
         UNION ALL SELECT 'in repos still online', count(*), count(DISTINCT repo)
@@ -125,8 +123,21 @@ def main() -> None:
           FROM copies WHERE presence = 'present' AND copy_state IN {LIVE} AND has_marker
         UNION ALL SELECT '  of which in repos of other owners', count(*), count(DISTINCT repo)
           FROM copies WHERE presence = 'present' AND copy_state IN {LIVE} AND has_marker
-                        AND NOT same_owner""",
-    )
+                        AND NOT same_owner"""
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--lineage", default=LINEAGE)
+    parser.add_argument("--fix-seq", type=int, default=FIX_SEQ)
+    parser.add_argument("--marker", default=MARKER, help="text only the pre-fix versions hold")
+    args = parser.parse_args()
+    lineage, fix_seq, marker = args.lineage, args.fix_seq, args.marker
+
+    con = duckdb.connect()
+    con.execute("SET memory_limit = '6GB'; SET threads = 8")
+    fix_date = prepare(con, lineage, fix_seq, marker)
+    show(con, "Q10.12 Count trail: direct copy files → still has the old step", COUNT_TRAIL_SQL)
     show(
         con,
         "Q10.12 Live copies by held version: how many still have the old step",
