@@ -1,6 +1,9 @@
 .DS_Store
 .venv/
 .ipynb_checkpoints/
+.vscode/
+.claude/
+.cursor/
 
 # Raw GitSkills dataset downloaded from Hugging Face (about 13 GB). Never commit.
 src/data/gitskills_data/

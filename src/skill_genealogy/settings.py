@@ -11,6 +11,7 @@ Stages import these names. Nothing here reads the dataset.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from lingua import Language
@@ -175,6 +176,9 @@ SUBSTANTIVE_BODY_CHANGE_PCT = 5
 SECTION_KEPT_MIN_SHARE = 0.9
 # A47: a behind copy whose time lag exceeds this is stale. Same as rq2.grace_days.
 STALE_AFTER_DAYS = 30
+# A48: copy history texts read at once to match versions up to whitespace.
+# Same size as HISTORY_SIGN_BATCH (about 0.4 GB of text); only the key is kept.
+HISTORY_TEXT_BATCH = 40_000
 
 # Stage 11 (G23): stale cutoffs (days of time lag) of the sensitivity table. The
 # state depends only on saved columns, so these need no stage 10 rerun.
@@ -462,3 +466,99 @@ def results_dir(dev: bool) -> Path:
     folder = REPO_ROOT / "results" / folder_name
     folder.mkdir(parents=True, exist_ok=True)
     return folder
+
+
+# --------------------------------------------------------------------------- stage 12 security
+# Stage 12 (skill security): scanners run on folder texts written to a temporary
+# folder. Nothing in that folder is ever run. Severity order, most severe first.
+SECURITY_SEVERITIES: tuple[str, ...] = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
+# A skill is "vulnerable" when it has a finding at one of these severities.
+SECURITY_VULNERABLE_SEVERITIES: tuple[str, ...] = ("CRITICAL", "HIGH")
+# Semgrep rules written for skill folders (JS/TS, shell, Python), tracked in git.
+SECURITY_SEMGREP_RULES: Path = (
+    REPO_ROOT / "src" / "skill_genealogy" / "rules" / "skill_security.yml"
+)
+# Local OSV vulnerability database (osv-scanner --offline-vulnerabilities).
+# Filled only by `--download-osv-db`, the one network use of stage 12.
+OSV_DB_DIR: Path = REPO_ROOT / "src" / "data" / "cache" / "osv_db"
+# Files per shellcheck / detect-secrets call.
+SECURITY_FILE_BATCH = 200
+# Longest stored command line (characters) and most command lines kept per skill.
+SECURITY_COMMAND_MAX_CHARS = 200
+SECURITY_COMMANDS_PER_SKILL = 50
+# Allowed-tools entries that give a skill a risky permission. A tool name maps to
+# one permission label; `Bash` without a scope, or with `*`, is `shell_any`.
+SECURITY_TOOL_PERMISSIONS: dict[str, str] = {
+    "Write": "writes_files",
+    "Edit": "writes_files",
+    "MultiEdit": "writes_files",
+    "NotebookEdit": "writes_files",
+    "WebFetch": "network",
+    "WebSearch": "network",
+    "Task": "spawns_agents",
+    "Agent": "spawns_agents",
+}
+# Programs that make a scoped `Bash(<program> ...)` permission risky.
+SECURITY_RISKY_PROGRAMS: tuple[str, ...] = (
+    "rm", "curl", "wget", "sudo", "chmod", "chown", "dd", "ssh", "scp", "nc",
+    "eval", "bash", "sh", "zsh", "python", "python3", "node", "npx", "pip",
+    "pip3", "npm", "docker", "kubectl", "git",
+)  # fmt: skip
+# Shell words that are not external programs.
+SECURITY_SHELL_BUILTINS: frozenset[str] = frozenset(
+    """cd echo export set unset if then else elif fi for while until do done case esac
+    source . true false read exit return local printf test [ [[ ] ]] function alias
+    pwd shift trap wait declare typeset let eval exec type command builtin hash
+    pushd popd dirs time ulimit umask""".split()
+)
+# Network call markers in scripts and shell blocks (label -> regex).
+SECURITY_NETWORK_CALLS: dict[str, str] = {
+    "curl": r"\bcurl\b",
+    "wget": r"\bwget\b",
+    "python_requests": r"\brequests\.(get|post|put|patch|delete|head|request|Session)\b",
+    "python_httpx": r"\bhttpx\.",
+    "python_urllib": r"\burllib(\.request|2)?\b|\burlopen\(",
+    "python_aiohttp": r"\baiohttp\b",
+    "python_http_client": r"\bhttp\.client\b",
+    "socket": r"\bsocket\.(socket|create_connection)\b|\bnet\.(connect|createConnection)\b",
+    "js_fetch": r"\bfetch\(",
+    "js_axios": r"\baxios\b",
+    "js_http": r"\b(require\(['\"]https?['\"]\)|from ['\"]node:https?['\"])",
+    "powershell_web": r"Invoke-(WebRequest|RestMethod)",
+    "git_remote": r"\bgit\s+(clone|fetch|pull|push)\b",
+}
+# Paths that hold credentials or keys (label -> regex).
+SECURITY_SENSITIVE_PATHS: dict[str, str] = {
+    "ssh_keys": r"~/\.ssh|\bid_(rsa|ed25519|ecdsa)\b",
+    "cloud_credentials": r"~/\.aws|~/\.config/gcloud|~/\.azure|~/\.kube/config",
+    "dotenv": r"(^|[\s'\"/])\.env\b",
+    "netrc_npmrc": r"~/\.(netrc|npmrc|pypirc)",
+    "system_passwords": r"/etc/(passwd|shadow)",
+    "browser_or_keychain": r"\bKeychain\b|security\s+find-(generic|internet)-password|Login Data",
+}
+# skill-scanner runs on one core; the folders are split into this many shards,
+# one process each.
+SECURITY_SCANNER_WORKERS = max(1, (os.cpu_count() or 2) - 2)
+# Finding lines that a rule matches by mistake (rule id -> regex on the line).
+# Each entry was found in a hand check of the dev run's CRITICAL findings.
+SECURITY_LINE_FALSE_POSITIVES: dict[str, str] = {
+    # PyTorch `model.eval()` and a method named exec/eval are not eval().
+    "COMMAND_INJECTION_EVAL": r"\.eval\(\s*\)|\bdef\s+(eval|exec)\s*\(",
+    # An import of child_process is not a call; the call line is reported apart.
+    "COMMAND_INJECTION_JS_CHILD_PROCESS": (
+        r"^\s*(import\b[^;]*from\s*['\"](node:)?child_process['\"]"
+        r"|(const|let|var)\b[^;]*require\(\s*['\"](node:)?child_process['\"]\s*\))\s*;?\s*$"
+    ),
+    # `argument-hint: "... --wallet <addr>"` names a CLI argument, not a harvest.
+    "YARA_credential_harvesting_generic": r"^\s*argument-hint\s*:",
+}
+# Memory: skill texts live in a temporary on-disk DuckDB database, never all in
+# Python. Folders are fetched, inventoried and scanned this many at a time.
+SECURITY_SCAN_BATCH_FOLDERS = 5000
+# DuckDB cap for the stage 12 work database; above it DuckDB spills to disk.
+SECURITY_DUCKDB_MEMORY_LIMIT = "2GB"
+SECURITY_DUCKDB_THREADS = 4
+# Threads while texts are read from parquet. The GitSkills files hold one
+# ~470 MB row group each, and every thread decompresses a whole content chunk,
+# so this, not the scope, sets the stage's peak memory.
+SECURITY_TEXT_READ_THREADS = 1

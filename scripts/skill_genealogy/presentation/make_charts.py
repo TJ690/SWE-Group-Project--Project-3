@@ -151,12 +151,18 @@ def edits_by_link(out: Path):
 
 
 def copy_states(out: Path):
-    """State of every present copy file against its source."""
+    """State of each checked present copy against its source (slide 15 left).
+
+    Same copies as the slide 15 update table (make_result_tables.rq3_updates):
+    present copies with at least one sync event, i.e. a commit that holds a
+    release's text exactly, so both halves of the slide share one base.
+    """
     names = {"stale": "Stale", "behind": "Behind", "up_to_date": "Up to date",
              "orphaned": "Source deleted", "removed": "Copy deleted",
              "predates_registry": "Older than source", "diverged": "Diverged"}
     data = rows(f"select copy_state, count(*) from {present('copy_staleness')} "
-                "group by 1 order by 2 desc")
+                f"semi join (select distinct repo, path, lineage_id from {table('sync_events')}) "
+                "using (repo, path, lineage_id) group by 1 order by 2 desc")
     total = sum(n for _, n in data)
     order = ["stale", "behind", "up_to_date", "orphaned", "removed", "predates_registry", "diverged"]
     counts = dict(data)
