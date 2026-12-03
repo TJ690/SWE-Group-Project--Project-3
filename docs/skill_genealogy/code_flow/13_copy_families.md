@@ -32,13 +32,13 @@ Runs `tests/skill_genealogy/test_assign_families.py` and the doctests of `assign
 - Stage 4a and 5b, dev or full data folder: `lineage_versions.parquet`, `lineages.parquet`, `lineage_roots.parquet`, `repo_roles_final.parquet`; stage 5a `registry_signatures.npz`.
 - Stage 6, dev or full data folder: `copied_skill_history/` (changes, texts, status).
 - Full data folder: `skill_language.parquet` (2a), `registry_kinds.parquet` (3c), the stage 3 change rows (for inherited commits), `boilerplate_lines.parquet` and `dataset_signatures/` (5a).
-- GitSkills `artifacts` (`repo_full_name`, `path`, `file_sha`, `first_commit_at`) and `repos` (`is_fork`, `created_at`); `src/data/derived/s2_clusters.parquet` (read only).
+- GitSkills `artifacts` (`repo_full_name`, `path`, `file_sha`, `first_commit_at`) and `repos` (`is_fork`, `created_at`).
 
 ## Steps
 
 **Step 1: Read the inputs.** Check the files (a missing one names the command that builds it), register the large tables as DuckDB views, and build `registry_repos` (every stage 3c registry) and `copier_repos` (copiers; in dev only the dev registries' copiers, as in stage 5c).
 
-**Step 2: Read the copy histories (queries Q7.1–Q7.3).** Rule 1. The history of a copy file is the history of its folder (the parent of `path`, the stage 6 target). Only the folder's own top-level `SKILL.md` counts (`lower(file_path) = 'skill.md'`, role `own` or `former_folder`): a nested `x/SKILL.md` is another skill with its own folder, and a `copy_source` row is the history of another folder of the same repo before this one existed (the stage 4a rule). Dates are read as UTC. Each file's distinct blobs are numbered `version_seq` 1, 2, … in order of first appearance (UTC date, then `commit_seq`); a delete has no version. A commit that a registry history also holds (a fork, or an imported registry history) is marked `inherited` (Q7.2) and kept as evidence. Q7.3 reads when GitHub created each copy repo (`repos.created_at`).
+**Step 2: Read the copy histories (queries Q7.1–Q7.3).** Rule 1. The history of a copy file is the history of its folder (the parent of `path`, the stage 6 target). Only the folder's own top-level `SKILL.md` counts (`lower(file_path) = 'skill.md'`, role `own` or `former_folder`): a nested `x/SKILL.md` is another skill with its own folder, and a `copy_source` row is the history of another folder of the same repo before this one existed (the stage 4a rule). Dates are read as UTC. Each file's distinct blobs are numbered `version_seq` 1, 2, … in order of first appearance (UTC date, then `commit_seq`); a delete has no version. A commit that a registry history also holds (a fork, or an imported registry history) is marked `inherited` (Q7.2) and kept as evidence. Q7.3 reads when GitHub created each copy repo (`repos.created_at`). Stage 6 downloaded the folders of the copies an earlier stage 5c linked, so after a stage 5c change a downloaded file can have no text link. Such files are added with no link (query Q7.12); one becomes a copy file only if a history link wins in step 3 or 5, and is dropped otherwise.
 
 **Step 3: `history_exact` links (Algorithm A30).**
 
@@ -48,10 +48,11 @@ Runs `tests/skill_genealogy/test_assign_families.py` and the doctests of `assign
 
 **Step 6: The strongest link of each file (Algorithm A32).** The stage 5c text link, the history_exact link and the history_near link of each file compete. The winner's lineage resolves to its `root_lineage` (stage 5b): the family of a copy is the first registry that published the skill. Each file also gets:
 
-- `link_similarity`: the score that admitted the link: 1.0 for exact and history_exact, the Jaccard for near and history_near, the containment for near_contained, the line-check share for cluster (a cluster pair was never scored);
+- `link_similarity`: the score that admitted the link: 1.0 for exact and history_exact, the Jaccard for near and history_near, the containment for near_contained;
 - `same_owner_as_registry`, recomputed for the winning lineage, and `is_fork` from stage 5c;
 - `repo_role` from `repo_roles_final.parquet`;
 - `history_source`: `copied` when the folder has own `SKILL.md` rows, else `none`;
+- `presence`: `present` when `history_source` is `copied`; otherwise the repo's stage 6 status: `repo_gone` (deleted or private), `folder_gone` (repo cloned, folder no longer there), `not_cloned` (`too_large`, `error` or `empty`; the 3 crawler mirrors are here), `not_downloaded` (never a stage 6 target). RQ2 and RQ3 use only `present` copies; RQ1 reports all copies and the present ones;
 - `first_commit_date`: the first commit of the file's history, else the dataset `first_commit_at` (query Q7.4). `discovered_at` is never used: it is the crawl date, not a commit date.
 
 **Step 7: The origin version, by date (Algorithm A33).**
@@ -75,7 +76,6 @@ link order for one copy file (first in the list wins)
   4 near_contained
                                    5 history_near    first version near a registry text (A31),
                                                      only when 1-4 found nothing
-  6 cluster
 
   winner -> lineage -> root_lineage (stage 5b) = family of the copy
 ```
@@ -92,11 +92,11 @@ link order for one copy file (first in the list wins)
 
 **Goal.** Catch a copy whose first version was a light edit of a registry text, when the current text has drifted too far for stage 5c.
 
-**Rule.** Only files with history and no exact, history_exact, near or near_contained link are scored (cluster is last in the order, so a cluster-only file is scored). Only the **first** downloaded version is compared: it is the closest the history gets to the moment of copying, and searching every later version would link files that converged on a registry text by chance. The search is the stage 5c near search (A25): registry versions sharing one band of the 64 × 2 LSH index, then the highest estimated Jaccard at least `NEAR_COPY_MIN_JACCARD` (0.80), ties to the oldest release.
+**Rule.** Only files with history and no exact, history_exact, near or near_contained link are scored Only the **first** downloaded version is compared: it is the closest the history gets to the moment of copying, and searching every later version would link files that converged on a registry text by chance. The search is the stage 5c near search (A25): registry versions sharing one band of the 64 × 2 LSH index, then the highest estimated Jaccard at least `NEAR_COPY_MIN_JACCARD` (0.80), ties to the oldest release.
 
 ## Algorithm A32: strongest link
 
-**Rule.** One link per copy file, the first in this order: `exact` → `history_exact` → `near` → `near_contained` → `history_near` → `cluster`. A tie inside one kind goes to the oldest release, then `lineage_id`, then `version_seq`. Copiers have no lineages ([stage 4a](07_registry_lineages.md) leaves them out), so a copier can never win, and no hub tie rule is needed.
+**Rule.** One link per copy file, the first in this order: `exact` → `history_exact` → `near` → `near_contained` → `history_near`. A tie inside one kind goes to the oldest release, then `lineage_id`, then `version_seq`. Copiers have no lineages ([stage 4a](07_registry_lineages.md) leaves them out), so a copier can never win, and no hub tie rule is needed.
 
 ## Algorithm A33: origin version, by date
 
@@ -142,9 +142,10 @@ No repo-level "collection" label is used. A real app that installs a 1,000-skill
 
 1. a text whose copy files link to a lineage: `family_id = root_lineage`, `family_kind = source`. When its files carry different links (their histories differ), the text's `best_link` is the strongest of them;
 2. a text only inside registry repos (`registry_self = True`) that is a lineage version: the root of the oldest lineage version with that blob, `source`;
-3. an unlinked text that a copier holds (`copier_seen` of stage 5c, or a registry-only text inside a copier): `copier:<file_sha>`, `copier_seen`. This is checked **before** clusters: a crawled text is not independent work. No registry match never means self-written;
-4. an unclaimed text (none of the above) in an `s2_clusters` cluster at `CLUSTER_LINK_THRESHOLD` (0.80) with at least one other unclaimed English text: `cluster:<id>`, `independent`;
-5. else `single:<file_sha>`, `singleton`.
+3. an unlinked text that a copier holds (`copier_seen` of stage 5c, or a registry-only text inside a copier): `copier:<file_sha>`, `copier_seen`. A crawled text is not original work;
+4. else `none:<file_sha>`, `no_source`: no registry text and no copier holds it. This does not mean self-written: the source may be outside the registries.
+
+Unclaimed texts are not grouped by similarity: near-duplicate clusters (`s2_clusters`, 0.80) chain unrelated texts and merge one owner's generated variants, so a cluster is not a family.
 
 Every root is a source registry, because stage 4a left copiers out. Family totals are counted over every English dataset file of the family's texts, twice: all files, and without forks and without files whose owner owns the family's root registry (`files_without_forks`, `repos_without_forks`).
 
@@ -199,18 +200,19 @@ v2 matches nothing, and the older v1 still counts.
 - **Q7.5** `COPIER_SEEN_FILES_SQL`: artifacts of the `copier_seen` texts, anti-joined to `registry_repos`, with `min(first_commit_at)`.
 - **Q7.6** `ENGLISH_FILES_SQL`: every distinct `(repo, path, file_sha)` of an English text, with `in_registry`, `in_copier` and `is_fork`.
 - **Q7.7** `REGISTRY_TEXTS_SQL`: texts whose files are all in registries, with the root of the oldest lineage version that has the blob, and `in_copier`.
-- **Q7.8** `ASSIGN_FAMILIES_SQL`: the five family rules; the cluster count is taken over unclaimed English members only.
+- **Q7.8** `ASSIGN_FAMILIES_SQL`: the four family rules of A34 per English text: the linked or registry root (`source`), then a copier holding the text (`copier_seen`), else `no_source`; with `best_link` and `registry_self`.
 - **Q7.9** `FAMILY_COUNTS_SQL`: family totals, with and without forks and root-owner files.
 - **Q7.10** `ORIGIN_PICK_SQL`: per dated non-exact file, the scored versions released on or before its first commit; `QUALIFY row_number() = 1` over Jaccard (nulls last), newest release, highest `version_seq`.
 - **Q7.11** `PROVEN_DATASET_TEXTS_SQL`: `content` of the proven copies' current texts that are not stage 6 blobs (a file without history rows). For the full data this set is empty, because a `history_exact` file always has history.
+- **Q7.12** `DOWNLOADED_FILES_SQL`: English `artifacts` files outside the registries whose folder (the parent of `path`, `.` at the root) is a stage 6 download target, one row per `(repo, path)` with `any_value(file_sha)` and `is_fork`. Files stage 5c already links are removed in Python; the rest are added with no link (step 2).
 
 ## Outputs
 
 All six in the dev or full data folder.
 
-`copy_files.parquet`, one row per copy file: `repo`, `path`, `file_sha`, `lineage_id`, `root_lineage`, `link`, `link_similarity`, `history_source` (`copied` | `none`), `first_commit_date`, `origin_seq`, `origin_date`, `origin_basis` (`exact` | `similar_before_date` | `no_date` | null), `copied_before_release`, `is_fork`, `same_owner_as_registry`, `repo_role`, `arrival_commit`, `arrival_date`, `batch_size`, `arrival_group` (`chosen` | `small_set` | `bundle` | `unknown`), `arrival_in_first_commit`, `removed`, `removed_date`.
+`copy_files.parquet`, one row per copy file: `repo`, `path`, `file_sha`, `lineage_id`, `root_lineage`, `link`, `link_similarity`, `history_source` (`copied` | `none`), `presence` (`present` | `repo_gone` | `folder_gone` | `not_cloned` | `not_downloaded`), `first_commit_date`, `origin_seq`, `origin_date`, `origin_basis` (`exact` | `similar_before_date` | `no_date` | null), `copied_before_release`, `is_fork`, `same_owner_as_registry`, `repo_role`, `arrival_commit`, `arrival_date`, `batch_size`, `arrival_group` (`chosen` | `small_set` | `bundle` | `unknown`), `arrival_in_first_commit`, `removed`, `removed_date`.
 
-`families.parquet`, one row per English text: `file_sha`, `family_id`, `family_kind` (`source` | `copier_seen` | `independent` | `singleton`), `best_link`, `registry_self`, and the family totals `files`, `repos`, `owners`, `files_without_forks`, `repos_without_forks` (the same on every text of a family).
+`families.parquet`, one row per English text: `file_sha`, `family_id`, `family_kind` (`source` | `copier_seen` | `no_source`), `best_link`, `registry_self`, and the family totals `files`, `repos`, `owners`, `files_without_forks`, `repos_without_forks` (the same on every text of a family).
 
 `copier_seen_files.parquet`, one row per file of a `copier_seen` text outside the registries: `repo`, `path`, `file_sha`, `first_commit_date`, `copier_first_date`, `copier_first_repo`, `copier_result` (`repo_first` | `copier_first` | `no_date`), `weak_copiers_only`.
 
@@ -227,7 +229,7 @@ All six in the dev or full data folder.
 - **Only the first version is searched for `history_near`.** A history that drifts towards a registry text later is not linked.
 - **Git dates can lie.** A rebase or a squashed upload moves the first commit; `copied_before_release` and `arrival_in_first_commit` count the visible cases.
 - **The origin comes from the linked lineage, not its root.** When the best text match is a later re-host whose root stage 5b did not find, every version of the linked lineage can be newer than the copy, and the copy is `copied_before_release`. The dev sample shows this strongly: 916 shadcn copies from January link to a June re-host, because the original registry is not among the 30 dev registries.
-- **Dev mode.** Only the dev lineages and their copies are linked, but families cover every English text, so most dev texts fall into `independent` or `singleton`.
+- **Dev mode.** Only the dev lineages and their copies are linked, but families cover every English text, so most dev texts fall into `no_source`.
 - **The recall test set is not a random sample of copies.** Stage 6 cloned only repos of copies that stage 5c had already linked by text, so every proven copy was found by some text method on its crawled text. A copy whose crawled text is an exact registry blob wins `exact`, not `history_exact`, so it is not in the set either. The set is therefore the proven copies that had drifted from every exact registry text by the crawl, and the recall says how well each method recognises such edited copies. `recall_changed_since_crawl` is the part least tied to stage 5c, because stage 5c never saw that text. It is not precision: it says nothing about how often a method links two texts that are not copies.
 
 The full-run numbers are in the [copy families report](../report/13_copy_families_report.md).

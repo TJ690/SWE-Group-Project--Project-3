@@ -252,3 +252,5 @@ The `link` column matters for every share. A `cluster` link is a loose text matc
 - Heading overlap is exact text; a renamed heading counts as a different one.
 - 9b: a copy version is dated by its commit; an inherited commit carries the registry's date, not the date the fork took it. A dataset version has the dataset's `last_commit_at`, which GitSkills leaves empty for some files; those versions have no at-date.
 - 9b: a history row whose text is not stored is not a version, so the next step is scored against the last stored version.
+
+The full-run numbers are in the [copy changes report](../report/15_copy_changes_report.md).
