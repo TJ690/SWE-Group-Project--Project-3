@@ -1,0 +1,8 @@
+difference,parent,copies,share_pct,base_copies
+added at least one file,,82979,41.9,197822
+added a metadata file,added at least one file,48577,24.6,197822
+lacks at least one file of the origin,,75413,38.1,197822
+lacks only files (no other change),lacks at least one file of the origin,45854,23.2,197822
+lacks a script,lacks at least one file of the origin,23726,12.0,197822
+edited or renamed a file,,58638,29.6,197822
+only a file mode changed,,19548,9.9,197822

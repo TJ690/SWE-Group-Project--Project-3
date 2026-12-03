@@ -1,0 +1,5 @@
+arrival_group,behind_or_stale,median_time_lag_days,median_days_stale
+all,726132,192,186
+chosen,55417,160,173
+small_set,74648,170,173
+bundle,596067,193,189

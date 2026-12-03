@@ -1,0 +1,7 @@
+capability,copies,copies_with_origin_package
+network access,3375,995830
+reads secrets,2797,995830
+runs commands,2662,995830
+installs packages,1188,995830
+deletes files,1066,995830
+obfuscated code,94,995830
