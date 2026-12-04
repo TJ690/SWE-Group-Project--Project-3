@@ -1,6 +1,6 @@
 # Coding flow and algorithm design
 
-This document describes the pipeline flow, the algorithms used in each step, the reasons for choosing them, and the generated outputs. Commands, inputs and outputs are listed in the shorter [pipeline runbook](PIPELINE_RUNBOOK.md).
+This document describes the pipeline flow, the algorithms used in each step, the reasons for choosing them, and the generated outputs. Commands, inputs and outputs are listed in the shorter [pipeline runbook](PIPELINE_RUNBOOK_SKILLSIGNAL.md).
 
 ## Purpose
 
@@ -108,7 +108,7 @@ DuckDB reads Parquet directly and runs SQL joins and counts on this computer. Ea
 
 ## Step 0: Set up Python and download the dataset
 
-**Run:** see [runbook step 0](PIPELINE_RUNBOOK.md#step-0). **Code:** [`src/data/download_data.py`](../src/data/download_data.py).
+**Run:** see [runbook step 0](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-0). **Code:** [`src/data/download_data.py`](../src/data/download_data.py).
 
 **Inputs and source steps:** `pyproject.toml`; `Hugging Face: mvaccargiu/gitskills`.
 
@@ -160,7 +160,7 @@ Using one saved dataset gives every later step the same starting point. Parquet 
 
 ## Step 1a: Count content and structure
 
-**Run:** see [runbook step 1a](PIPELINE_RUNBOOK.md#step-1a). **Code:** [`db/content_and_structure.sql`](../db/content_and_structure.sql).
+**Run:** see [runbook step 1a](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-1a). **Code:** [`db/content_and_structure.sql`](../db/content_and_structure.sql).
 
 **Inputs and source steps:** [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -191,7 +191,7 @@ One row describes one readable text. These counts describe its format; they do n
 
 ## Step 1b: Record agent folders
 
-**Run:** see [runbook step 1b](PIPELINE_RUNBOOK.md#step-1b). **Code:** [`db/agent_ecosystem.sql`](../db/agent_ecosystem.sql).
+**Run:** see [runbook step 1b](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-1b). **Code:** [`db/agent_ecosystem.sql`](../db/agent_ecosystem.sql).
 
 **Inputs and source steps:** [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -222,7 +222,7 @@ The folder shows where a file is used. It does not prove that the named tool wro
 
 ## Step 1c: Build repository summaries
 
-**Run:** see [runbook step 1c](PIPELINE_RUNBOOK.md#step-1c). **Code:** [`db/repos.sql`](../db/repos.sql).
+**Run:** see [runbook step 1c](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-1c). **Code:** [`db/repos.sql`](../db/repos.sql).
 
 **Inputs and source steps:** [`src/data/gitskills_data/data/repos/*.parquet`](#step-0); [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -286,7 +286,7 @@ These values provide context rather than directly deciding authorship. The [v2 l
 
 ## Step 1d: Describe bundled files
 
-**Run:** see [runbook step 1d](PIPELINE_RUNBOOK.md#step-1d). **Code:** [`db/siblings_data.sql`](../db/siblings_data.sql).
+**Run:** see [runbook step 1d](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-1d). **Code:** [`db/siblings_data.sql`](../db/siblings_data.sql).
 
 **Inputs and source steps:** [`src/data/gitskills_data/data/artifact_siblings/*.parquet`](#step-0).
 
@@ -369,7 +369,7 @@ Categories depend on filenames rather than actual behavior. A `.js` file is clas
 
 ## Step 2: Check the data and make a development sample
 
-**Run:** see [runbook step 2](PIPELINE_RUNBOOK.md#step-2). **Code:** [`src/skillsig/s0_intake/`](../src/skillsig/s0_intake/).
+**Run:** see [runbook step 2](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-2). **Code:** [`src/skillsig/s0_intake/`](../src/skillsig/s0_intake/).
 
 **Inputs and source steps:** [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0); [`src/data/gitskills_data/data/artifact_siblings/*.parquet`](#step-0); [`src/data/gitskills_data/data/repos/*.parquet`](#step-0); [`src/data/gitskills_data/data/mining_runs/*.parquet`](#step-0); [`src/data/generated_data/skill_features.parquet`](#step-1a); [`src/data/generated_data/file_agents.parquet`](#step-1b); [`src/data/generated_data/repo_profile.parquet`](#step-1c); [`src/data/generated_data/sibling_files.parquet`](#step-1d).
 
@@ -445,7 +445,7 @@ Development and full runs share output paths. Keep a complete chain in one mode 
 
 ## Step 3a: Read the history of the registry collections
 
-**Run:** see [runbook step 3a](PIPELINE_RUNBOOK.md#step-3a). **Code:** [`src/skillsig/s1_registry/mine_git.py`](../src/skillsig/s1_registry/mine_git.py).
+**Run:** see [runbook step 3a](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-3a). **Code:** [`src/skillsig/s1_registry/mine_git.py`](../src/skillsig/s1_registry/mine_git.py).
 
 **Inputs and source steps:** `config/registry_sources.yaml`; `src/data/registry_repos/`.
 
@@ -520,7 +520,7 @@ The command keeps existing clones from fetching new branch history. Missing clon
 
 ## Step 3b: Build the distinct-version table
 
-**Run:** see [runbook step 3b](PIPELINE_RUNBOOK.md#step-3b). **Code:** [`src/skillsig/s1_registry/versions.py`](../src/skillsig/s1_registry/versions.py).
+**Run:** see [runbook step 3b](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-3b). **Code:** [`src/skillsig/s1_registry/versions.py`](../src/skillsig/s1_registry/versions.py).
 
 **Inputs and source steps:** [`src/data/derived/s1_versions_raw.parquet`](#step-3a); [`src/data/derived/s1_commit_trailers.parquet`](#step-3a); [`src/data/gitskills_data/data/mining_runs/*.parquet`](#step-0); [`src/data/registry_repos/`](#step-3a).
 
@@ -596,7 +596,7 @@ Grouping by content hash avoids counting repeated content as new versions. Dates
 
 ## Step 3c: Match registry texts and summarize their history
 
-**Run:** see [runbook step 3c](PIPELINE_RUNBOOK.md#step-3c). **Code:** [`src/skillsig/s1_registry/match.py`](../src/skillsig/s1_registry/match.py).
+**Run:** see [runbook step 3c](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-3c). **Code:** [`src/skillsig/s1_registry/match.py`](../src/skillsig/s1_registry/match.py).
 
 **Inputs and source steps:** [`src/data/derived/s1_registry_versions.parquet`](#step-3b); [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0); [`src/data/gitskills_data/data/mining_runs/*.parquet`](#step-0); `config/registry_sources.yaml`.
 
@@ -687,7 +687,7 @@ Here, `copies` excludes the source repository. The `copies` field calculated sep
 
 ## Step 3d: Compare consecutive versions
 
-**Run:** see [runbook step 3d](PIPELINE_RUNBOOK.md#step-3d). **Code:** [`src/skillsig/s1_registry/changes.py`](../src/skillsig/s1_registry/changes.py).
+**Run:** see [runbook step 3d](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-3d). **Code:** [`src/skillsig/s1_registry/changes.py`](../src/skillsig/s1_registry/changes.py).
 
 **Inputs and source steps:** [`src/data/derived/s1_registry_versions.parquet`](#step-3b); [`src/data/registry_repos/`](#step-3a).
 
@@ -718,7 +718,7 @@ The 5% boundary is a chosen rule, stored in config. A substantive change is not 
 
 ## Step 3e: Find popular texts outside the registry
 
-**Run:** see [runbook step 3e](PIPELINE_RUNBOOK.md#step-3e). **Code:** [`src/skillsig/s1_registry/discover_popular.py`](../src/skillsig/s1_registry/discover_popular.py).
+**Run:** see [runbook step 3e](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-3e). **Code:** [`src/skillsig/s1_registry/discover_popular.py`](../src/skillsig/s1_registry/discover_popular.py).
 
 **Inputs and source steps:** [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0); [`src/data/gitskills_data/data/repos/*.parquet`](#step-0); [`src/data/derived/s1_registry_matches.parquet`](#step-3c).
 
@@ -749,7 +749,7 @@ A candidate source is a lead to investigate. Popularity and early dates do not p
 
 ## Step 4a: Load structure features
 
-**Run:** see [runbook step 4a](PIPELINE_RUNBOOK.md#step-4a). **Code:** [`src/skillsig/s2_features/structure.py`](../src/skillsig/s2_features/structure.py).
+**Run:** see [runbook step 4a](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-4a). **Code:** [`src/skillsig/s2_features/structure.py`](../src/skillsig/s2_features/structure.py).
 
 **Inputs and source steps:** [`src/data/generated_data/skill_features.parquet`](#step-1a).
 
@@ -780,7 +780,7 @@ A feature is a measured property. More headings or longer text does not by itsel
 
 ## Step 4b: Measure commit-history signals
 
-**Run:** see [runbook step 4b](PIPELINE_RUNBOOK.md#step-4b). **Code:** [`src/skillsig/s2_features/commit.py`](../src/skillsig/s2_features/commit.py).
+**Run:** see [runbook step 4b](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-4b). **Code:** [`src/skillsig/s2_features/commit.py`](../src/skillsig/s2_features/commit.py).
 
 **Inputs and source steps:** [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -811,7 +811,7 @@ Fixed rules are easy to audit and do not need training labels. Counting batches 
 
 ## Step 4c: Describe repository context
 
-**Run:** see [runbook step 4c](PIPELINE_RUNBOOK.md#step-4c). **Code:** [`src/skillsig/s2_features/repo_context.py`](../src/skillsig/s2_features/repo_context.py).
+**Run:** see [runbook step 4c](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-4c). **Code:** [`src/skillsig/s2_features/repo_context.py`](../src/skillsig/s2_features/repo_context.py).
 
 **Inputs and source steps:** [`src/data/generated_data/repo_profile.parquet`](#step-1c); [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0); [`src/data/gitskills_data/data/mining_runs/*.parquet`](#step-0); [`src/data/derived/s1_registry_matches.parquet`](#step-3c).
 
@@ -842,7 +842,7 @@ Repository kind is approximate context. `shared_share` and copying direction are
 
 ## Step 4d: Assign skill topics
 
-**Run:** see [runbook step 4d](PIPELINE_RUNBOOK.md#step-4d). **Code:** [`src/skillsig/s2_features/skill_type.py`](../src/skillsig/s2_features/skill_type.py).
+**Run:** see [runbook step 4d](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-4d). **Code:** [`src/skillsig/s2_features/skill_type.py`](../src/skillsig/s2_features/skill_type.py).
 
 **Inputs and source steps:** [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0); [`src/data/derived/s2_repo.parquet`](#step-4c).
 
@@ -880,7 +880,7 @@ A topic is not an authorship label. Several topics may match; some skills remain
 
 ## Step 4e: Measure wording
 
-**Run:** see [runbook step 4e](PIPELINE_RUNBOOK.md#step-4e). **Code:** [`src/skillsig/s2_features/wording.py`](../src/skillsig/s2_features/wording.py).
+**Run:** see [runbook step 4e](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-4e). **Code:** [`src/skillsig/s2_features/wording.py`](../src/skillsig/s2_features/wording.py).
 
 **Inputs and source steps:** [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -946,7 +946,7 @@ A style value is not proof of AI writing. Readability and word patterns assume E
 
 ## Step 5a: Group near-duplicate texts
 
-**Run:** see [runbook step 5a](PIPELINE_RUNBOOK.md#step-5a). **Code:** [`src/skillsig/s2_features/minhash_cluster.py`](../src/skillsig/s2_features/minhash_cluster.py).
+**Run:** see [runbook step 5a](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-5a). **Code:** [`src/skillsig/s2_features/minhash_cluster.py`](../src/skillsig/s2_features/minhash_cluster.py).
 
 **Inputs and source steps:** [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -1035,7 +1035,7 @@ Two real signature records from `shard_00000`; only the first four of 128 signat
 
 ## Step 5b: Find registry similarity
 
-**Run:** see [runbook step 5b](PIPELINE_RUNBOOK.md#step-5b). **Code:** [`src/skillsig/s2_features/template_sim.py`](../src/skillsig/s2_features/template_sim.py).
+**Run:** see [runbook step 5b](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-5b). **Code:** [`src/skillsig/s2_features/template_sim.py`](../src/skillsig/s2_features/template_sim.py).
 
 **Inputs and source steps:** [`src/data/derived/s1_registry_versions.parquet`](#step-3b); [`src/data/derived/s1_registry_matches.parquet`](#step-3c); [`src/data/registry_repos/`](#step-3a); [`src/data/derived/s2_minhash_shards/`](#step-5a); `config/registry_sources.yaml`.
 
@@ -1113,7 +1113,7 @@ The nearest version is the best candidate retrieved by LSH, not a guaranteed clo
 
 ## Step 5c: Measure project-specific identifiers
 
-**Run:** see [runbook step 5c](PIPELINE_RUNBOOK.md#step-5c). **Code:** [`src/skillsig/s2_features/specificity.py`](../src/skillsig/s2_features/specificity.py).
+**Run:** see [runbook step 5c](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-5c). **Code:** [`src/skillsig/s2_features/specificity.py`](../src/skillsig/s2_features/specificity.py).
 
 **Inputs and source steps:** [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0); [`src/data/derived/s2_clusters.parquet`](#step-5a).
 
@@ -1206,7 +1206,7 @@ The same step also saves resumable identifier and bucket parts under `src/data/d
 
 ## Step 5d: Find shared structure and scaffolds
 
-**Run:** see [runbook step 5d](PIPELINE_RUNBOOK.md#step-5d). **Code:** [`src/skillsig/s2_features/scaffold.py`](../src/skillsig/s2_features/scaffold.py).
+**Run:** see [runbook step 5d](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-5d). **Code:** [`src/skillsig/s2_features/scaffold.py`](../src/skillsig/s2_features/scaffold.py).
 
 **Inputs and source steps:** [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0); [`src/data/gitskills_data/data/artifact_siblings/*.parquet`](#step-0).
 
@@ -1330,7 +1330,7 @@ The same step keeps intermediate signals and line hashes in `src/data/derived/s2
 
 ## Step 6a: Reproduce the first label rules
 
-**Run:** see [runbook step 6a](PIPELINE_RUNBOOK.md#step-6a). **Code:** [`src/skillsig/s3_labeling/rules_v1.py`](../src/skillsig/s3_labeling/rules_v1.py).
+**Run:** see [runbook step 6a](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-6a). **Code:** [`src/skillsig/s3_labeling/rules_v1.py`](../src/skillsig/s3_labeling/rules_v1.py).
 
 **Inputs and source steps:** [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0); [`src/data/derived/s2_commit.parquet`](#step-4b).
 
@@ -1427,7 +1427,7 @@ These are historical rule names. Ten copies show reuse; they do not prove a temp
 
 ## Step 6b: Add registry and cluster evidence
 
-**Run:** see [runbook step 6b](PIPELINE_RUNBOOK.md#step-6b). **Code:** [`src/skillsig/s3_labeling/rules_v2.py`](../src/skillsig/s3_labeling/rules_v2.py).
+**Run:** see [runbook step 6b](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-6b). **Code:** [`src/skillsig/s3_labeling/rules_v2.py`](../src/skillsig/s3_labeling/rules_v2.py).
 
 **Inputs and source steps:** [`src/data/derived/s3_labels_v1.parquet`](#step-6a); [`src/data/derived/s2_structure.parquet`](#step-4a); [`src/data/derived/s2_commit.parquet`](#step-4b); [`src/data/derived/s2_repo.parquet`](#step-4c); [`src/data/derived/s2_types.parquet`](#step-4d); [`src/data/derived/s2_wording.parquet`](#step-4e); [`src/data/derived/s2_clusters.parquet`](#step-5a); [`src/data/derived/s2_template.parquet`](#step-5b); [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -1532,7 +1532,7 @@ The comparison CSV counts transitions between saved v1 and v2 labels. Confidence
 
 ## Step 6c: Add disclosure and revision flags
 
-**Run:** see [runbook step 6c](PIPELINE_RUNBOOK.md#step-6c). **Code:** [`src/skillsig/s3_labeling/rules_v2_1.py`](../src/skillsig/s3_labeling/rules_v2_1.py).
+**Run:** see [runbook step 6c](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-6c). **Code:** [`src/skillsig/s3_labeling/rules_v2_1.py`](../src/skillsig/s3_labeling/rules_v2_1.py).
 
 **Inputs and source steps:** [`src/data/derived/s3_labels_v1.parquet`](#step-6a); [`src/data/derived/s3_labels_v2.parquet`](#step-6b); [`src/data/derived/s2_commit.parquet`](#step-4b); [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -1624,7 +1624,7 @@ Repeated revision shows maintenance, not proof of human writing. Disclosure can 
 
 ## Step 6d: Build simple comparison rules
 
-**Run:** see [runbook step 6d](PIPELINE_RUNBOOK.md#step-6d). **Code:** [`src/skillsig/s3_labeling/baselines.py`](../src/skillsig/s3_labeling/baselines.py).
+**Run:** see [runbook step 6d](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-6d). **Code:** [`src/skillsig/s3_labeling/baselines.py`](../src/skillsig/s3_labeling/baselines.py).
 
 **Inputs and source steps:** [`src/data/derived/s3_labels_v1.parquet`](#step-6a); [`src/data/derived/s3_labels_v2.parquet`](#step-6b); [`src/data/derived/s2_commit.parquet`](#step-4b); [`src/data/generated_data/file_agents.parquet`](#step-1b); [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -1713,7 +1713,7 @@ Agreement between rules does not prove either is correct. Comparison with a huma
 
 ## Step 6e: Test text style against disclosure
 
-**Run:** see [runbook step 6e](PIPELINE_RUNBOOK.md#step-6e). **Code:** [`src/skillsig/s3_labeling/style_model.py`](../src/skillsig/s3_labeling/style_model.py).
+**Run:** see [runbook step 6e](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-6e). **Code:** [`src/skillsig/s3_labeling/style_model.py`](../src/skillsig/s3_labeling/style_model.py).
 
 **Inputs and source steps:** [`src/data/derived/s3_labels_v2_1.parquet`](#step-6c); [`src/data/derived/s2_structure.parquet`](#step-4a); [`src/data/derived/s2_commit.parquet`](#step-4b); [`src/data/derived/s2_wording.parquet`](#step-4e); [`src/data/derived/s2_clusters.parquet`](#step-5a); [`src/data/derived/s2_specificity.parquet`](#step-5c); [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -1868,7 +1868,7 @@ The saved text-only AUC of about 0.60 indicates limited separation of disclosed 
 
 ## Step 6f: Compare several text methods
 
-**Run:** see [runbook step 6f](PIPELINE_RUNBOOK.md#step-6f). **Code:** [`src/skillsig/s3_labeling/text_methods.py`](../src/skillsig/s3_labeling/text_methods.py).
+**Run:** see [runbook step 6f](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-6f). **Code:** [`src/skillsig/s3_labeling/text_methods.py`](../src/skillsig/s3_labeling/text_methods.py).
 
 **Inputs and source steps:** [`src/data/derived/s3_labels_v2_1.parquet`](#step-6c); [`src/data/derived/s2_structure.parquet`](#step-4a); [`src/data/derived/s2_commit.parquet`](#step-4b); [`src/data/derived/s2_wording.parquet`](#step-4e); [`src/data/derived/s2_clusters.parquet`](#step-5a); [`src/data/derived/s2_specificity.parquet`](#step-5c); [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -2001,7 +2001,7 @@ Missing disclosure does not establish human authorship. Results describe separat
 
 ## Step 6g: Report reuse and disclosure separately
 
-**Run:** see [runbook step 6g](PIPELINE_RUNBOOK.md#step-6g). **Code:** [`src/skillsig/s3_labeling/evidence.py`](../src/skillsig/s3_labeling/evidence.py).
+**Run:** see [runbook step 6g](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-6g). **Code:** [`src/skillsig/s3_labeling/evidence.py`](../src/skillsig/s3_labeling/evidence.py).
 
 **Inputs and source steps:** [`src/data/derived/s3_labels_v1.parquet`](#step-6a); [`src/data/derived/s3_labels_v2_1.parquet`](#step-6c); [`src/data/derived/s2_commit.parquet`](#step-4b); [`src/data/derived/s2_clusters.parquet`](#step-5a); [`src/data/derived/s2_template.parquet`](#step-5b); [`src/data/derived/s2_scaffold.parquet`](#step-5d).
 
@@ -2136,7 +2136,7 @@ No observed reuse does not prove originality; no observed disclosure does not es
 
 ## Step 7a: Check how many disclosures first and last commits reveal
 
-**Run:** see [runbook step 7a](PIPELINE_RUNBOOK.md#step-7a). **Code:** [`src/skillsig/s4_validation/disclosure_recall.py`](../src/skillsig/s4_validation/disclosure_recall.py).
+**Run:** see [runbook step 7a](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-7a). **Code:** [`src/skillsig/s4_validation/disclosure_recall.py`](../src/skillsig/s4_validation/disclosure_recall.py).
 
 **Inputs and source steps:** [`src/data/derived/s1_versions_raw.parquet`](#step-3a); [`src/data/derived/s1_commit_trailers.parquet`](#step-3a).
 
@@ -2221,7 +2221,7 @@ This evaluates evidence coverage without changing labels or recovering missing d
 
 ## Step 7b: Check recovery of exact registry texts
 
-**Run:** see [runbook step 7b](PIPELINE_RUNBOOK.md#step-7b). **Code:** [`src/skillsig/s4_validation/template_provenance.py`](../src/skillsig/s4_validation/template_provenance.py).
+**Run:** see [runbook step 7b](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-7b). **Code:** [`src/skillsig/s4_validation/template_provenance.py`](../src/skillsig/s4_validation/template_provenance.py).
 
 **Inputs and source steps:** [`src/data/derived/s2_template.parquet`](#step-5b); [`src/data/derived/s3_labels_v1.parquet`](#step-6a); [`src/data/derived/s2_clusters.parquet`](#step-5a); [`src/data/derived/s3_labels_v2_1.parquet`](#step-6c).
 
@@ -2311,7 +2311,7 @@ This step evaluates saved evidence without changing labels. Positive-only exact 
 
 ## Step 7c: Test similarity after controlled edits
 
-**Run:** see [runbook step 7c](PIPELINE_RUNBOOK.md#step-7c). **Code:** [`src/skillsig/s4_validation/edit_robustness.py`](../src/skillsig/s4_validation/edit_robustness.py).
+**Run:** see [runbook step 7c](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-7c). **Code:** [`src/skillsig/s4_validation/edit_robustness.py`](../src/skillsig/s4_validation/edit_robustness.py).
 
 **Inputs and source steps:** [`src/data/derived/s2_template.parquet`](#step-5b); [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -2390,7 +2390,7 @@ This is a chart, so it has no database records.
 
 ## Step 7d: Vary one rule threshold at a time
 
-**Run:** see [runbook step 7d](PIPELINE_RUNBOOK.md#step-7d). **Code:** [`src/skillsig/s4_validation/stability.py`](../src/skillsig/s4_validation/stability.py).
+**Run:** see [runbook step 7d](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-7d). **Code:** [`src/skillsig/s4_validation/stability.py`](../src/skillsig/s4_validation/stability.py).
 
 **Inputs and source steps:** [`src/data/derived/s3_labels_v1.parquet`](#step-6a); [`src/data/derived/s2_commit.parquet`](#step-4b); [`src/data/derived/s2_template.parquet`](#step-5b); [`src/data/derived/s2_clusters.parquet`](#step-5a); [`src/data/derived/s3_labels_v2_1.parquet`](#step-6c); [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -2485,7 +2485,7 @@ This measures aggregate sensitivity rather than accuracy or individual decision 
 
 ## Step 7e: Check scaffold overlap and prepare examples
 
-**Run:** see [runbook step 7e](PIPELINE_RUNBOOK.md#step-7e). **Code:** [`src/skillsig/s4_validation/scaffold_check.py`](../src/skillsig/s4_validation/scaffold_check.py).
+**Run:** see [runbook step 7e](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-7e). **Code:** [`src/skillsig/s4_validation/scaffold_check.py`](../src/skillsig/s4_validation/scaffold_check.py).
 
 **Inputs and source steps:** [`src/data/derived/s2_scaffold.parquet`](#step-5d); [`src/data/derived/s3_labels_v2_1.parquet`](#step-6c); [`src/data/derived/s2_template.parquet`](#step-5b); [`src/data/derived/s3_labels_v1.parquet`](#step-6a); [`src/data/derived/s2_clusters.parquet`](#step-5a); [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -2537,7 +2537,7 @@ The spot CSV has blank review fields until people fill them. Generated pairs and
 
 ## Step 8: Draw the blind authorship review sample
 
-**Run:** see [runbook step 8](PIPELINE_RUNBOOK.md#step-8). **Code:** [`src/skillsig/s4_validation/spot_check.py`](../src/skillsig/s4_validation/spot_check.py).
+**Run:** see [runbook step 8](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-8). **Code:** [`src/skillsig/s4_validation/spot_check.py`](../src/skillsig/s4_validation/spot_check.py).
 
 **Inputs and source steps:** [`src/data/derived/s3_labels_v2_1.parquet`](#step-6c); [`src/data/derived/s3_labels_v2.parquet`](#step-6b); [`src/data/derived/s3_baseline_labels.parquet`](#step-6d); [`src/data/derived/s2_commit.parquet`](#step-4b); [`src/data/derived/s2_clusters.parquet`](#step-5a); [`src/data/derived/s2_repo.parquet`](#step-4c); [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0).
 
@@ -2656,7 +2656,7 @@ This is a written guide, so it has no database records.
 
 ## Step 8r: Refresh the same sample after label changes
 
-**Run:** see [runbook step 8r](PIPELINE_RUNBOOK.md#step-8r). **Code:** [`src/skillsig/s4_validation/spot_refresh.py`](../src/skillsig/s4_validation/spot_refresh.py).
+**Run:** see [runbook step 8r](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-8r). **Code:** [`src/skillsig/s4_validation/spot_refresh.py`](../src/skillsig/s4_validation/spot_refresh.py).
 
 **Inputs and source steps:** [`results/annotation/key.parquet`](#step-8); [`src/data/derived/s3_labels_v2_1.parquet`](#step-6c); [`src/data/derived/s3_labels_v2.parquet`](#step-6b); [`src/data/derived/s3_baseline_labels.parquet`](#step-6d); [`src/data/derived/s2_commit.parquet`](#step-4b); [`src/data/derived/s2_clusters.parquet`](#step-5a); [`src/data/derived/s2_repo.parquet`](#step-4c); [`src/data/gitskills_data/data/artifacts/*.parquet`](#step-0); [`results/annotation/spot_A.xlsx`](#step-8); [`results/annotation/spot_B.xlsx`](#step-8).
 
@@ -2734,7 +2734,7 @@ After labels change, the sample may no longer have 30 subjects per current label
 
 ## Step 9: People complete the blind review
 
-**Run:** see [runbook step 9](PIPELINE_RUNBOOK.md#step-9). **Code:** [`docs/ANNOTATION_GUIDELINES.md`](../docs/ANNOTATION_GUIDELINES.md).
+**Run:** see [runbook step 9](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-9). **Code:** [`docs/ANNOTATION_GUIDELINES.md`](../docs/ANNOTATION_GUIDELINES.md).
 
 **Inputs and source steps:** [`results/annotation/spot_A.xlsx`](#step-8); [`results/annotation/spot_B.xlsx`](#step-8); [`results/annotation/trailer_check.csv`](#step-8); [`results/annotation/codebook.md`](#step-8); `docs/ANNOTATION_GUIDELINES.md`.
 
@@ -2822,7 +2822,7 @@ _Output is not present in this checkout. No sample records are available._
 
 ## Step 10: Score the completed blind review
 
-**Run:** see [runbook step 10](PIPELINE_RUNBOOK.md#step-10). **Code:** [`src/skillsig/s4_validation/spot_check.py`](../src/skillsig/s4_validation/spot_check.py).
+**Run:** see [runbook step 10](PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-10). **Code:** [`src/skillsig/s4_validation/spot_check.py`](../src/skillsig/s4_validation/spot_check.py).
 
 **Inputs and source steps:** [`results/annotation/spot_A_done.xlsx`](#step-9); [`results/annotation/spot_B_done.xlsx`](#step-9); [`results/annotation/spot_C_done.xlsx`](#step-9); [`results/annotation/trailer_check_done.csv`](#step-9); [`results/annotation/key.parquet`](#step-8r).
 

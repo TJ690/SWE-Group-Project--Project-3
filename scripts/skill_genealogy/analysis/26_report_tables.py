@@ -316,8 +316,9 @@ def new_risky_capabilities(con) -> pd.DataFrame:
 
 # Section 6.5 to 6.7
 
-STATE_ORDER = [("stale", "missed a release over 30 days older than the comparison date"),
-               ("behind", "within 30 days"), ("up_to_date", ""), ("orphaned", "registry removed the skill"),
+STATE_ORDER = [("stale", "holds a release over 30 days older than the newest release"),
+               ("behind", "holds an older release, at most 30 days older"),
+               ("up_to_date", ""), ("orphaned", "registry removed the skill"),
                ("removed", "copy deleted"), ("predates_registry", ""), ("diverged", "")]
 STATE_NAMES = {"up_to_date": "up to date", "predates_registry": "predates the registry"}
 

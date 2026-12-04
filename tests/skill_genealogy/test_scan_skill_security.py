@@ -226,6 +226,7 @@ def _installed(name: str) -> bool:
     return sec._tool(name) is not None
 
 
+@pytest.mark.scanners
 @pytest.mark.skipif(not _installed("skill-scanner"), reason="skill-scanner not installed")
 def test_scanners_find_the_planted_problems(monkeypatch):
     # No OSV database in tests: osv-scanner reports a note, not a failure.

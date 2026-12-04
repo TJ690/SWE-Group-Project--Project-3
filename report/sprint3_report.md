@@ -382,8 +382,8 @@ State of each present copy against its source (30-day cutoff):
 
 | State | Files | Share |
 |---|---:|---:|
-| stale (missed a release over 30 days older than the comparison date) | 698,342 | 63.8% |
-| behind (within 30 days) | 27,790 | 2.5% |
+| stale (holds a release over 30 days older than the newest release) | 698,342 | 63.8% |
+| behind (holds an older release, at most 30 days older) | 27,790 | 2.5% |
 | up to date | 221,221 | 20.2% |
 | orphaned (registry removed the skill) | 60,592 | 5.5% |
 | removed (copy deleted) | 65,975 | 6.0% |
