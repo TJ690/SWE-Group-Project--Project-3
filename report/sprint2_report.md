@@ -42,7 +42,7 @@ We use the same public **GitSkills** dataset (Hugging Face: `mvaccargiu/gitskill
 | Readable distinct skills (200+ body characters) | 1,840,872 |
 | Distinct skills with commit history | 458,137 (24.4%) |
 
-The Sprint 1 report gave 458,548 skills with history. Our local copy of the data has 458,137, and all Sprint 2 tests are anchored to the local count. The difference is recorded in [THREATS_TO_VALIDITY.md](../THREATS_TO_VALIDITY.md).
+The Sprint 1 report gave 458,548 skills with history. Our local copy of the data has 458,137, and all Sprint 2 tests are anchored to the local count. The difference is recorded in [THREATS_TO_VALIDITY_SKILLSIGNAL.md](../THREATS_TO_VALIDITY_SKILLSIGNAL.md).
 
 **New data source.** We mined the git history of 31 public skill collections (registries), such as the official Anthropic skills repository and large community collections. 6,719 of their skill versions appear unchanged in 216,440 dataset files. This gives us a set of skills whose source we know.
 
@@ -126,7 +126,7 @@ Design choices that make the results reproducible:
 - **DuckDB over Parquet.** The full dataset runs on a laptop with no database server.
 - **Tests.** 437 automated tests cover parsing, features, rules, validation and the regression anchors from Sprint 1.
 
-Setup and commands are in the [pipeline runbook](../docs/PIPELINE_RUNBOOK.md). The reasons behind each step are in the [stage design notes](../docs/stages/README.md).
+Setup and commands are in the [pipeline runbook](../docs/PIPELINE_RUNBOOK_SKILLSIGNAL.md). The reasons behind each step are in the [stage design notes](../docs/stages/README.md).
 
 ## 6. Preliminary results
 
@@ -257,7 +257,7 @@ Commit and copy evidence carry most of the signal. Wording adds a moderate amoun
 - Repository creation date, one of our planned simpler explanations, has not been tested as a baseline yet.
 - Only label totals were checked under changed cutoffs, not individual skills.
 
-The full list is in [THREATS_TO_VALIDITY.md](../THREATS_TO_VALIDITY.md).
+The full list is in [THREATS_TO_VALIDITY_SKILLSIGNAL.md](../THREATS_TO_VALIDITY_SKILLSIGNAL.md).
 
 ## 9. Next steps (Sprint 3)
 
@@ -277,7 +277,7 @@ The full list is in [THREATS_TO_VALIDITY.md](../THREATS_TO_VALIDITY.md).
 | Template evaluation | [docs/report/TEMPLATE_EVALUATION.md](../docs/report/TEMPLATE_EVALUATION.md) |
 | Pipeline code | `src/skillsig/` |
 | Tests | `tests/` |
-| How to run it | [docs/PIPELINE_RUNBOOK.md](../docs/PIPELINE_RUNBOOK.md) |
+| How to run it | [docs/PIPELINE_RUNBOOK_SKILLSIGNAL.md](../docs/PIPELINE_RUNBOOK_SKILLSIGNAL.md) |
 | Stage design notes | [docs/stages/](../docs/stages/README.md) |
 | Settings | `config/default.yaml` |
 | Result tables | `results/` |

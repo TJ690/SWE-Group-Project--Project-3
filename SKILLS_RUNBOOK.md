@@ -1,6 +1,6 @@
 # Running the Pipeline with Agent Skills
 
-This guide shows how to use the project's agent skills as a runbook: instead of typing each `python -m skillsig` command yourself, you ask a coding agent (Claude Code or Codex) to run a step, and the skill tells it how. The skills follow the same steps as [docs/PIPELINE_RUNBOOK.md](docs/PIPELINE_RUNBOOK.md), with the same step ids.
+This guide shows how to use the project's agent skills as a runbook: instead of typing each `python -m skillsig` command yourself, you ask a coding agent (Claude Code or Codex) to run a step, and the skill tells it how. The skills follow the same steps as [docs/PIPELINE_RUNBOOK_SKILLSIGNAL.md](docs/PIPELINE_RUNBOOK_SKILLSIGNAL.md), with the same step ids.
 
 The skills live in `.claude/skills/`. Codex reads the same folders through `.agents/skills/`, which links to them. The rules every skill follows are in [AGENTS.md](AGENTS.md).
 
@@ -131,4 +131,4 @@ This lists missing outputs, outputs built in `dev` mode, and outputs built from 
 
 ## 6. Without an agent
 
-Every skill only runs commands you can type yourself. The equivalent manual commands are in the README's [Running the Pipeline](README.md#running-the-pipeline) section and, step by step, in [docs/PIPELINE_RUNBOOK.md](docs/PIPELINE_RUNBOOK.md).
+Every skill only runs commands you can type yourself. The equivalent manual commands are in the README's [Running the Pipeline](README.md#running-the-pipeline) section and, step by step, in [docs/PIPELINE_RUNBOOK_SKILLSIGNAL.md](docs/PIPELINE_RUNBOOK_SKILLSIGNAL.md).

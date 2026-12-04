@@ -10,7 +10,7 @@ python3.13 -m venv .venv
 source .venv/bin/activate
 ```
 
-The genealogy package is `src/skill_genealogy/`. It is separate from the `skillsig` pipeline in [docs/PIPELINE_RUNBOOK.md](docs/PIPELINE_RUNBOOK.md), and uses only two of its outputs: the GitSkills Parquet files (dataset download) and the near-duplicate clusters `src/data/derived/s2_clusters.parquet`.
+The genealogy package is `src/skill_genealogy/`. It is separate from the `skillsig` pipeline in [docs/PIPELINE_RUNBOOK_SKILLSIGNAL.md](docs/PIPELINE_RUNBOOK_SKILLSIGNAL.md). It reads only the GitSkills Parquet files (dataset download) and the tables it builds itself; it uses no `skillsig` output.
 
 ## Modes and common flags
 
@@ -47,7 +47,7 @@ python -m pytest -q tests/skill_genealogy
 python -m skill_genealogy.select_registries --force-languages
 ```
 
-**Input:** `src/data/gitskills_data/data/artifacts/*.parquet` ([dataset download](docs/PIPELINE_RUNBOOK.md#step-0)).
+**Input:** `src/data/gitskills_data/data/artifacts/*.parquet` ([dataset download](docs/PIPELINE_RUNBOOK_SKILLSIGNAL.md#step-0)).
 
 **Output:** `skill_language.parquet`; `language_check_sample.csv` (a hand-check sheet, never overwritten once filled).
 
@@ -190,7 +190,7 @@ python -m skill_genealogy.find_copies --only rehost
 python -m skill_genealogy.find_copies --only copies
 ```
 
-**Input:** [`full_dataset_signatures/`, `full_registry_signatures.npz`](#text-signatures); [`lineage_roots.parquet`](#registry-rehosts); [registry lineage tables](#registry-lineages); [`registry_kinds.parquet`](#registry-kinds); [`skill_language.parquet`](#language-labels); `src/data/derived/s2_clusters.parquet` ([near-duplicate clusters](docs/PIPELINE_RUNBOOK.md)).
+**Input:** [`full_dataset_signatures/`, `full_registry_signatures.npz`](#text-signatures); [`lineage_roots.parquet`](#registry-rehosts); [registry lineage tables](#registry-lineages); [`registry_kinds.parquet`](#registry-kinds); [`skill_language.parquet`](#language-labels).
 
 **Output:** `text_links.parquet`; `copy_candidates.parquet`; `links_dropped.parquet`; `copier_seen.parquet`.
 
@@ -218,7 +218,7 @@ python -m skill_genealogy.download_copied_skill_history --yes    # --retry-faile
 python -m skill_genealogy.assign_families --force
 ```
 
-**Input:** [`copy_candidates.parquet`, `text_links.parquet`, `copier_seen.parquet`](#dataset-copies); [`copied_skill_history/`](#copied-skill-history); [`lineage_roots.parquet`, `repo_roles_final.parquet`](#registry-rehosts); [`full_dataset_signatures/`, `full_registry_signatures.npz`](#text-signatures); [registry lineage tables](#registry-lineages); [`registry_kinds.parquet`](#registry-kinds); [`skill_language.parquet`](#language-labels); `src/data/derived/s2_clusters.parquet`.
+**Input:** [`copy_candidates.parquet`, `text_links.parquet`, `copier_seen.parquet`](#dataset-copies); [`copied_skill_history/`](#copied-skill-history); [`lineage_roots.parquet`, `repo_roles_final.parquet`](#registry-rehosts); [`full_dataset_signatures/`, `full_registry_signatures.npz`](#text-signatures); [registry lineage tables](#registry-lineages); [`registry_kinds.parquet`](#registry-kinds); [`skill_language.parquet`](#language-labels).
 
 **Output:** `copy_files.parquet`; `families.parquet`; `copier_seen_files.parquet`; `history_link_counts.parquet`; `proven_pairs.parquet`; `link_method_recall.parquet`.
 
@@ -323,7 +323,7 @@ Start from the saved downloads. Do not rerun the four network stages (registry t
 
 1. [Summary tables](#summary-tables): `python -m skill_genealogy.summarize_results --force`.
 2. The two checks: `planted_copies.py` and `missed_copies.py`, with the arguments in the table.
-3. `scripts/skill_genealogy/analysis/26_report_tables.py`, about 10 minutes. It also reads two Sprint 2 outputs of the [skillsig pipeline](docs/PIPELINE_RUNBOOK.md): `results/base_before_fullbody/comparison/labels_v21_counts.csv` and `results/s4_spot_precision.csv`.
+3. `scripts/skill_genealogy/analysis/26_report_tables.py`, about 10 minutes. It also reads two Sprint 2 outputs of the [skillsig pipeline](docs/PIPELINE_RUNBOOK_SKILLSIGNAL.md): `results/base_before_fullbody/comparison/labels_v21_counts.csv` and `results/s4_spot_precision.csv`.
 4. The figure modules, with `--out figures/skill_genealogy_presentation`.
 
 ## Skill Lineage Explorer (app)
@@ -352,4 +352,4 @@ Genealogy stages write no `.manifest.json`, so `scripts/output_status.py` only s
 python -c "import duckdb; print(duckdb.sql(\"select count(*) from 'src/data/skill_genealogy/copy_staleness.parquet'\"))"
 ```
 
-The expected full-run row counts are in [DATA_DICTIONARY_GENEALOGY.md](DATA_DICTIONARY_GENEALOGY.md).
+The expected full-run row counts are in [DATA_DICTIONARY.md](DATA_DICTIONARY.md).

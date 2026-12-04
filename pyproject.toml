@@ -62,6 +62,7 @@ markers = [
     "data: needs the full dataset",
     "network: needs GitHub",
     "slow: long-running",
+    "scanners: needs the optional security scanners (bandit, semgrep, skill-scanner)",
 ]
 addopts = "-m 'not data'"
 

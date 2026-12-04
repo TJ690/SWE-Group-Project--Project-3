@@ -1,5 +1,7 @@
 # Pipeline runbook
 
+> This document belongs to the skill signal study (Sprints 1–2), which was not continued. The final study is the skill genealogy; see the [README](../README.md#two-studies).
+
 Run commands from the repository root with Python 3.13. Use the steps in order. Step 8r is optional. The [coding plan](CODING_PLAN.md) explains each step and shows two saved records per available table.
 
 ```bash

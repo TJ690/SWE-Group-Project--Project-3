@@ -219,7 +219,7 @@ The `.claude/` number is partly circular. Claude Code both stores skills in `.cl
 
 ## 8. Limits and open questions
 
-Here is what limits our results. We still need to check these in Sprint 2, and `THREATS_TO_VALIDITY.md` has the same list.
+Here is what limits our results. We still need to check these in Sprint 2, and `THREATS_TO_VALIDITY_SKILLSIGNAL.md` has the same list.
 
 - We can't see who actually wrote a skill, so our labels are only clues, and "likely human" just means we didn't spot any sign of AI.
 - An AI note in a commit might only mean someone installed the skill, and some tools don't leave a note at all.
@@ -241,8 +241,8 @@ Here is what limits our results. We still need to check these in Sprint 2, and `
 
 | Item | Location |
 |---|---|
-| Research question | `RESEARCH_QUESTION.md` |
-| Data description | `DATA_DICTIONARY.md` |
+| Research question | `RESEARCH_QUESTION_SKILLSIGNAL.md` |
+| Data description | `DATA_DICTIONARY_SKILLSIGNAL.md` |
 | Analysis notebooks | `src/notebooks/` (`EDA_authorship`, `EDA_content`, `EDA_copies`, `EDA_repos`, and others) |
 | SQL that builds the data files | `db/` |
 | Charts used here | `figures/` |

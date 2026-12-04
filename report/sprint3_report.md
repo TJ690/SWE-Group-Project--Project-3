@@ -16,7 +16,7 @@ Our genealogy questions:
 >
 > **RQ3, staleness.** Do copies fall behind the registry they came from?
 
-The full statement is in [RESEARCH_QUESTION_GENEALOGY.md](../RESEARCH_QUESTION_GENEALOGY.md).
+The full statement is in [RESEARCH_QUESTION.md](../RESEARCH_QUESTION.md).
 
 **What we did in this sprint:**
 
@@ -234,7 +234,7 @@ python -m skill_genealogy.<module> [--dev] [--force]
 - **Tests.** `python -m pytest -q tests/skill_genealogy`.
 - **Figures and tables from code.** Every figure below is drawn from the parquet tables by a script in `scripts/skill_genealogy/report_figures/`; numbers not in a table are printed by read-only scripts in `scripts/skill_genealogy/analysis/`.
 
-Commands are in [RUNBOOK_GENEALOGY.md](../RUNBOOK_GENEALOGY.md), tables in [DATA_DICTIONARY_GENEALOGY.md](../DATA_DICTIONARY_GENEALOGY.md), and design notes in [docs/skill_genealogy/design](../docs/skill_genealogy/design/README.md).
+Commands are in [PIPELINE_RUNBOOK.md](../PIPELINE_RUNBOOK.md), tables in [DATA_DICTIONARY.md](../DATA_DICTIONARY.md), and design notes in [docs/skill_genealogy/design](../docs/skill_genealogy/design/README.md).
 
 ## 6. Results
 
@@ -547,16 +547,16 @@ Failure modes found so far by the code checks and by inspection of scanner outpu
 - Three large crawler mirrors were not downloaded, because each holds more than 20,000 copied folders: `majiayu000/claude-skill-registry-data` (52,358), `gabrielmoreira/agent-skills-mirror` (50,481) and `David-Li0406/meta-skill-evloving` (28,683). Their 131,522 folders are in RQ1 but not in RQ2 or RQ3.
 - The genealogy is English only.
 
-The full list is in [THREATS_TO_VALIDITY_GENEALOGY.md](../THREATS_TO_VALIDITY_GENEALOGY.md).
+The full list is in [THREATS_TO_VALIDITY.md](../THREATS_TO_VALIDITY.md).
 
 ## 12. Where to find things
 
 | Item | Location |
 |---|---|
-| Research questions | [RESEARCH_QUESTION_GENEALOGY.md](../RESEARCH_QUESTION_GENEALOGY.md) |
-| How to run it | [RUNBOOK_GENEALOGY.md](../RUNBOOK_GENEALOGY.md) |
-| Tables and columns | [DATA_DICTIONARY_GENEALOGY.md](../DATA_DICTIONARY_GENEALOGY.md) |
-| Threats to validity | [THREATS_TO_VALIDITY_GENEALOGY.md](../THREATS_TO_VALIDITY_GENEALOGY.md) |
+| Research questions | [RESEARCH_QUESTION.md](../RESEARCH_QUESTION.md) |
+| How to run it | [PIPELINE_RUNBOOK.md](../PIPELINE_RUNBOOK.md) |
+| Tables and columns | [DATA_DICTIONARY.md](../DATA_DICTIONARY.md) |
+| Threats to validity | [THREATS_TO_VALIDITY.md](../THREATS_TO_VALIDITY.md) |
 | Error analysis | [docs/skill_genealogy/ERROR_ANALYSIS.md](../docs/skill_genealogy/ERROR_ANALYSIS.md) |
 | Stage design notes | [docs/skill_genealogy/design/](../docs/skill_genealogy/design/README.md) |
 | Skill Lineage Explorer | [lineage_explorer/README.md](../lineage_explorer/README.md) |
