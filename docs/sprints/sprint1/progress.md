@@ -4,11 +4,11 @@ This document records work completed in Sprint 1 and the next steps for Sprint 2
 
 ## Completed Work
 
-- Finalized the [research question](../../../RESEARCH_QUESTION.md).
+- Finalized the [research question](../../../RESEARCH_QUESTION_SKILLSIGNAL.md).
 - Set up the dataset download script and four DuckDB scripts that build the generated data files.
 - Created nine exploratory notebooks covering data integrity, exact and near duplicates, skill names, content features, agent folders, commit history, repositories, and bundled files.
 - Applied label rules using copy counts and commit history.
-- Prepared an initial [research report](../../../report/sprint1_report.md) with figures and documented the [limits of the study](../../../THREATS_TO_VALIDITY.md).
+- Prepared an initial [research report](../../../report/sprint1_report.md) with figures and documented the [limits of the study](../../../THREATS_TO_VALIDITY_SKILLSIGNAL.md).
 
 ## Initial Label Counts
 

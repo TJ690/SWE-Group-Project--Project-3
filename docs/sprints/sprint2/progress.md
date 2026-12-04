@@ -4,7 +4,7 @@ This document records work completed in Sprint 2 and the next steps for Sprint 3
 
 ## Completed Work
 
-- Moved the Sprint 1 notebook logic into the `skillsig` Python package, run with `python -m skillsig <stage>`. The stages are intake, registry, features, labels, validation and report figures. Each output gets a manifest file that records its inputs and settings. See the [pipeline runbook](../../PIPELINE_RUNBOOK.md) and the [stage design notes](../../stages/README.md).
+- Moved the Sprint 1 notebook logic into the `skillsig` Python package, run with `python -m skillsig <stage>`. The stages are intake, registry, features, labels, validation and report figures. Each output gets a manifest file that records its inputs and settings. See the [pipeline runbook](../../PIPELINE_RUNBOOK_SKILLSIGNAL.md) and the [stage design notes](../../stages/README.md).
 - Ported the Sprint 1 labels as v1 and added a regression test, so the package reproduces the notebook counts exactly.
 - Mined the history of 31 public skill collections. 6,719 of their versions appear unchanged in 216,440 dataset files.
 - Computed features for every distinct skill: commit metadata (with more AI tool and bot patterns), repository context, skill type, wording, specificity and scaffold leftovers.
@@ -14,7 +14,7 @@ This document records work completed in Sprint 2 and the next steps for Sprint 3
 - Wrote [annotation guidelines](../../ANNOTATION_GUIDELINES.md) and drew a blind 120-skill sample. Three people labelled it: A all 120, B a 40-skill overlap, and C 60.
 - Checked how much the label shares move when one cutoff changes at a time, and how well near-duplicate detection survives small edits.
 - Generated 18 report figures from saved stage outputs with `python -m skillsig export`.
-- Grew the test suite to 437 passing tests and updated the [data dictionary](../../../DATA_DICTIONARY.md), [research question](../../../RESEARCH_QUESTION.md) and [threats to validity](../../../THREATS_TO_VALIDITY.md).
+- Grew the test suite to 437 passing tests and updated the [data dictionary](../../../DATA_DICTIONARY_SKILLSIGNAL.md), [research question](../../../RESEARCH_QUESTION_SKILLSIGNAL.md) and [threats to validity](../../../THREATS_TO_VALIDITY_SKILLSIGNAL.md).
 
 ## Label Counts After Sprint 2
 
