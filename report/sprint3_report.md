@@ -470,6 +470,31 @@ One hub carries 26.8% of present copies and moves the stale share by 10.9 points
 
 A scan of skill folders with six static scanners (Bandit, Semgrep, ShellCheck, detect-secrets, OSV-Scanner, skill-scanner) runs on the 30-registry dev sample. It reads texts and never runs them. 4.6% of registry skills and 4.4% of copies with folder files have a HIGH or CRITICAL finding. Scanner precision on skills has not been measured, so these are counts of pattern matches, not of exploitable skills. Details: [stage report](../docs/skill_genealogy/report/18_skill_security_report.md).
 
+### 6.9 A hand review of the rules
+
+We built a review app ([hand_review/](../hand_review/README.md)) to check the rules behind RQ1–RQ3 by hand. It shows 150 cases. Each case shows the two texts the way the code compared them: a line diff of the body, the front matter on its own, and, for scripts and commands, the lines the code's patterns matched. One author answered the question behind each rule, such as "Is the copy the same skill?" or "Is this update a fix?".
+
+| Rule | Agree |
+|---|---:|
+| Version held (closest earlier version) | 15/15 |
+| Risk flags on a script | 14/15 |
+| Contained link (containment ≥ 0.80) | 18/20 |
+| Near link (Jaccard ≥ 0.80), away from the cutoff | 9/10 |
+| Near link, close to the cutoff | 2/10 |
+| Copy names its source (`owner/repo` in the text) | 4/10 |
+| Fix words in the commit subject | 22/28 |
+| 5% rule: update changes what the agent does | 14/27 |
+
+*Source: `results/skill_genealogy/report_tables/s6_9_hand_review.csv` (`scripts/skill_genealogy/analysis/27_hand_review.py`).*
+
+**Where the rules went wrong.**
+
+- **Near links close to 0.80.** Most were different skills that share a template.
+- **Naming the source.** In 6 of 10 cases the repository name was there because the skill works on that repository, not to credit it. The 2.5% is an upper bound.
+- **The 5% rule.** It was the hardest to judge by hand. A person can tell whether a copy is about 80% the same, but not whether 5% of lines changed or a bit more. The rater judged whether the agent would act differently instead. A one-line fix often does, while the 5% rule calls it cosmetic.
+
+**Where they held.** Scripts, commands and network references reached high agreement, because the app showed the matched patterns and the changed lines. These marks come from the code, so this agreement is not fully independent of it. One rater labelled all cases, so agreement between raters is not reported.
+
 ## 7. Interpretation
 
 This section says what we think the results mean. Each point lists the main other explanation.
@@ -511,7 +536,7 @@ Failure modes found so far by the code checks and by inspection of scanner outpu
 |---|---|
 | **RQ1**: Where do skills come from? | **Answered.** 19.5% of English texts outside the registries copy a registry version, mostly unchanged and mostly in bundles. One in ten registry skills is itself a re-host. Recall is 98.5% on proven copies and 95.3% on lightly edited planted copies; no planted non-copy was linked. |
 | **RQ2**: What do copiers change? | **Answered.** Almost nothing: 87.5% of copies keep the body as it was. Copier edits are smaller than registry updates. |
-| **RQ3**: Do copies fall behind? | **Answered, with a caveat.** 64% are stale (53% without the largest hub) and 3.1% ever update. 15.2% missed a targeted fix by the commit-subject rule; this is not yet hand-checked. |
+| **RQ3**: Do copies fall behind? | **Answered, with a caveat.** 64% are stale (53% without the largest hub) and 3.1% ever update. 15.2% missed a targeted fix by the commit-subject rule; a hand review agreed with the rule in 22 of 28 updates. |
 | Link to the authorship study | **Not done.** Copies should not count as independent evidence of how a text was written. |
 
 ### Future work
@@ -539,7 +564,7 @@ Failure modes found so far by the code checks and by inspection of scanner outpu
 ## 11. Limits
 
 - The origin is the earliest version among the selected registries, not the author.
-- Link precision, registry kinds and change kinds have not been checked by hand.
+- The rules were checked by one rater on 150 cases ([Section 6.9](#69-a-hand-review-of-the-rules)).
 - A copy is stale if it missed any release, even one that only fixed a typo. So the stale share is larger than the share that missed a change that matters: 37.3% of behind or stale copies missed a new command, network reference or script, and that share comes from a pattern rule, not from hand labels ([Section 6.5](#65-copies-fall-behind-and-rarely-update-rq3)).
 - Most lineages are only months old, so lag depends on the snapshot date.
 - 24% of copy files are not online or have no history and are left out of RQ2 and RQ3.

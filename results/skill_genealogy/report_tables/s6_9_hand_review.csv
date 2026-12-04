@@ -1,0 +1,21 @@
+rq,rule,result_checked,cases,question,rater,n,unsure,agree,agree_pct
+RQ1,near link: MinHash Jaccard >= 0.80,16.7% of copies are near links,500 lowest scores,Is the copy the same skill?,venk,10,0,2/10,20.0
+RQ1,near link: MinHash Jaccard >= 0.80,16.7% of copies are near links,rest,Is the copy the same skill?,venk,10,0,9/10,90.0
+RQ1,contained link: containment >= 0.80,2.6% are contained links,500 lowest scores,Does the copy contain the registry skill?,venk,10,0,9/10,90.0
+RQ1,contained link: containment >= 0.80,2.6% are contained links,rest,Does the copy contain the registry skill?,venk,10,0,9/10,90.0
+RQ1,text holds the registry's owner/repo,2.5% name their source,code says no,Does the copy say where it came from?,venk,10,0,10/10,100.0
+RQ1,text holds the registry's owner/repo,2.5% name their source,code says yes,Does the copy say where it came from?,venk,10,0,4/10,40.0
+RQ2,5% of body lines; command and network patterns,"4.9% cosmetic, 7.6% substantive; 2.0% add a command, 1.2% a network reference",code finds a command or network reference added,Did the copier change a lot? (code: substantive),venk,10,0,8/10,80.0
+RQ2,5% of body lines; command and network patterns,"4.9% cosmetic, 7.6% substantive; 2.0% add a command, 1.2% a network reference",code says cosmetic,Did the copier change a lot? (code: substantive),venk,10,0,10/10,100.0
+RQ2,5% of body lines; command and network patterns,"4.9% cosmetic, 7.6% substantive; 2.0% add a command, 1.2% a network reference",code says substantive,Did the copier change a lot? (code: substantive),venk,10,0,6/10,60.0
+RQ2,5% of body lines; command and network patterns,"4.9% cosmetic, 7.6% substantive; 2.0% add a command, 1.2% a network reference",code finds a command or network reference added,Did the copy add a command or network address?,venk,10,0,7/10,70.0
+RQ2,5% of body lines; command and network patterns,"4.9% cosmetic, 7.6% substantive; 2.0% add a command, 1.2% a network reference",code says cosmetic,Did the copy add a command or network address?,venk,10,0,10/10,100.0
+RQ2,5% of body lines; command and network patterns,"4.9% cosmetic, 7.6% substantive; 2.0% add a command, 1.2% a network reference",code says substantive,Did the copy add a command or network address?,venk,10,0,10/10,100.0
+RQ2,regex risk flags on a script,"5,554 copies gained a risky capability",all,Does the script do what the flags say?,venk,15,0,14/15,93.3
+RQ3,closest earlier version by Jaccard,stale and behind copies,all,Is the version held the closest one?,venk,15,0,15/15,100.0
+RQ3,fix words in the commit subject; 5% rule; patterns,"15.2% missed a targeted fix; 39.1% of updates substantive; 37.3% missed a command, network reference or script",code says not a fix,Is the update a fix?,venk,15,1,11/14,78.6
+RQ3,fix words in the commit subject; 5% rule; patterns,"15.2% missed a targeted fix; 39.1% of updates substantive; 37.3% missed a command, network reference or script",code says targeted fix,Is the update a fix?,venk,15,1,11/14,78.6
+RQ3,fix words in the commit subject; 5% rule; patterns,"15.2% missed a targeted fix; 39.1% of updates substantive; 37.3% missed a command, network reference or script",code says not a fix,Does the update change what the agent does? (code: substantive),venk,15,1,12/14,85.7
+RQ3,fix words in the commit subject; 5% rule; patterns,"15.2% missed a targeted fix; 39.1% of updates substantive; 37.3% missed a command, network reference or script",code says targeted fix,Does the update change what the agent does? (code: substantive),venk,15,2,2/13,15.4
+RQ3,fix words in the commit subject; 5% rule; patterns,"15.2% missed a targeted fix; 39.1% of updates substantive; 37.3% missed a command, network reference or script",code says not a fix,"Does the update add a command, network address or script?",venk,15,0,15/15,100.0
+RQ3,fix words in the commit subject; 5% rule; patterns,"15.2% missed a targeted fix; 39.1% of updates substantive; 37.3% missed a command, network reference or script",code says targeted fix,"Does the update add a command, network address or script?",venk,15,0,11/15,73.3
