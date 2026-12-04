@@ -1,7 +1,7 @@
 """Tests for stage 6, the copied-skill history download.
 
 Targets come from tiny hand-made copy tables. The clone tests use throw-away
-local repos and ``file://`` URLs (helpers from the G05 tests). No network and
+local repos and ``file://`` URLs (helpers from the git history tests). No network and
 no dataset files.
 """
 

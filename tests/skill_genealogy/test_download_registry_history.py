@@ -1,7 +1,7 @@
 """Tests for the registry-history download.
 
 Shard status is fake JSON. Clones use local file:// repos built with the
-G05 git helpers. No network and no dataset files.
+git history test helpers. No network and no dataset files.
 """
 
 from __future__ import annotations

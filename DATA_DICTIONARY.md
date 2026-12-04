@@ -1,321 +1,348 @@
-# Data Dictionary
+# Data Dictionary: Skill Genealogy
 
-Describes every table, column, and derived label used in this project. Counts are for the full dataset.
+Describes every table, column and derived label of the `skill_genealogy` package. Counts are for the full run in `src/data/skill_genealogy/` (rerun of 27 November 2026). Dev runs write the same tables to `src/data/skill_genealogy_dev/`. The source dataset is described in [DATA_DICTIONARY_SKILLSIGNAL.md](DATA_DICTIONARY_SKILLSIGNAL.md), section 1. How each table is built is in [PIPELINE_RUNBOOK.md](PIPELINE_RUNBOOK.md).
 
-## 1. Source dataset
+## 1. Keys and conventions
 
-GitSkills, Hugging Face `mvaccargiu/gitskills` (CC-BY-4.0; paper arXiv:2608.10906). Collected July 2026 from public GitHub repositories.
+| Key | Meaning |
+|---|---|
+| `file_sha` | Git blob id of a dataset text. One distinct skill text. |
+| `repo`, `path` | One dataset file (`owner/repo` and path of `SKILL.md`). A copy is one file, so the same text in two repos is two copies. |
+| `lineage_id` | `owner/repo::skill_folder` of a source registry skill. |
+| `version_seq`, `*_seq` | Version number inside a lineage, 1 = first, in release order. |
+| `package_version_seq` | Version number of the whole skill folder inside a lineage. |
+| `blob`, `sha` | Git blob id of a text or file. |
+| `family_id` | A family: the root `lineage_id` (source), `copier:<file_sha>` (copier_seen) or `none:<file_sha>` (no_source). |
 
-| Table | Rows | One row is |
-|---|---:|---|
-| `artifacts` | 3,797,117 | one `SKILL.md` occurrence (repository + path) |
-| `artifact_siblings` | 7,264,865 | one file or folder stored next to a representative skill |
-| `repos` | 282,200 | one repository |
-| `mining_runs` | 7 | one collection run (provenance log) |
+- **English only.** Every table from registry selection on holds only texts labelled `en` or `unknown`.
+- **Normalised text.** Texts are compared after `normalize_text()` (NFKC, LF line endings, no trailing spaces, unified quotes and dashes). A change that only touches these is not a new version.
+- **Dates are UTC.** Git dates are stored as given and compared in UTC.
+- **Null means not measured.** A null score or flag means there was nothing to measure, never 0.
 
-Distinct contents: 1,877,981 (grouped by `file_sha`). One representative per group is enriched (full text, front matter, siblings, and for part of them commit history). All copies are kept as their own rows.
+## 2. Registry side
 
-Local layout (git-ignored, see README "Dataset Acquisition"):
+### 2.1 `skill_language.parquet` (language labels)
 
-```
-src/data/gitskills_data/data/{artifacts,artifact_siblings,repos,mining_runs}/*.parquet   raw
-src/data/generated_data/*.parquet                                                         derived
-```
+One row per distinct dataset text. 1,877,981 rows.
 
-### 1.1 `artifacts`
+| Column | Meaning |
+|---|---|
+| `file_sha` | Text id. |
+| `language` | ISO code from the lingua detector, `unknown` (under 20 letters, or Latin but not confident) or `other` (non-Latin, not confident). |
+| `is_english` | True for `en` and `unknown`. 1,633,285 texts. |
+| `body_chars` | Characters after the front matter. |
 
-| Column | Type | Meaning |
+### 2.2 `registry_tree_counts.parquet` (registry tree check)
+
+One row per checked candidate: a non-fork with 100+ stars and 1–4 English skills in the dataset. 6,834 rows.
+
+| Column | Meaning |
+|---|---|
+| `repo` | Candidate repository. |
+| `status`, `message` | `ok`, `gone`, `empty`, `timeout` or `error`, and the reason. |
+| `head_commit` | Commit whose tree was listed. |
+| `tree_skill_md` | `SKILL.md` files in the repository's own tree (any language). |
+| `seconds`, `checked_at` | Check time and date. |
+
+### 2.3 `registries.parquet`, `repo_roles.parquet`, `dev_registries.parquet` (registry selection)
+
+`registries`: one row per registry. 4,806 rows.
+
+| Column | Meaning |
+|---|---|
+| `repo`, `owner`, `stars` | Repository facts from GitSkills. |
+| `english_skills`, `files` | Distinct English texts and files in the dataset. |
+| `tree_skill_md` | Count from the registry tree check, if checked. |
+| `registry_basis` | `dataset` (5+ English skills in the dataset, 3,566) or `repo_tree` (promoted by the registry tree check, 1,240). |
+| `hub_share`, `is_hub`, `hub_tested` | Preview hub test from dataset dates: share of dated texts another repo had first, the flag (`hub_share >= 0.25` with 5+ dated texts), and whether it could be scored. |
+
+`repo_roles`: one row per dataset repository (282,200), with `is_registry`, `repo_role` = `registry`, `hub`, `registry_hub` or `repository`, plus the columns above.
+
+`dev_registries`: the fixed 30-registry dev sample, 10 per `size_group`, with `english_skills` and `is_hub`.
+
+### 2.4 `registry_history/` (registry history)
+
+`registry_history_changes.parquet`: one row per file change in a registry skill folder. 7,926,625 rows.
+
+| Column | Meaning |
+|---|---|
+| `repo`, `skill_folder` | Registry and the skill folder followed. |
+| `file_path`, `old_file_path` | Path inside the folder, and the old path of a rename. |
+| `repo_path`, `old_repo_path` | The same paths from the repository root. `(repo, repo_path, commit, status)` is unique. |
+| `commit`, `commit_seq`, `commit_date` | Commit, its order in the history, and its date (string, read as UTC). |
+| `author_key` | Anonymised author. |
+| `subject` | First line of the commit message. |
+| `status` | Git status: `A` added, `M` modified, `D` deleted, `R` renamed, `T` type change. |
+| `old_sha`, `new_sha`, `old_mode`, `new_mode` | Blob ids and file modes before and after. |
+| `is_skill_md`, `is_script` | The file is the folder's `SKILL.md` / a script. |
+| `history_role` | `own` (the folder's own history), `former_folder` (history at an older path), `copy_source` (the folder it was copied from inside the repo). |
+
+`registry_history_texts.parquet`: one row per stored text (`sha`, `text`). `SKILL.md` and small scripts. 1,992,550 rows.
+
+`registry_history_status.parquet`: one row per registry (4,806): `status` (`ok`, `gone`, `timeout`, `error`), `message`, `head_commit`, `seconds`, `follow_renames`, `history_since`, `skill_folders`, `changes`, and counts of rows dropped while following renames (`not_ours`, `after_copy`, `twin`), deleted and moved folders (`deleted_folders`, `moved_folders`, `history_folders_dropped`).
+
+### 2.5 `registry_readmes.parquet` (registry READMEs)
+
+One row per registry. 4,806 rows. `status` (`ok`, `no_readme`, `gone`), `commit` and `commit_basis` (`stage3_head` = the commit the registry history download mined, `current_head`), `readme_path`, `readme_sha`, `readme_bytes`, `readme_text` (null over 200,000 bytes), `seconds`, `fetched_at`.
+
+### 2.6 `registry_kinds.parquet` and `registry_kind_review.csv` (registry kinds)
+
+One row per registry. 4,806 rows.
+
+| Column | Meaning |
+|---|---|
+| `registry_kind` | `source` (4,060), `copier` (702) or `unclear` (44). Copiers are never origins. |
+| `confidence` | Rule-based rank from 0 to 1, not a probability. |
+| `needs_review` | Confidence below 0.5 (487 registries). |
+| `kind_basis` | `date`, `date+readme` (agree), `date_vs_readme` (disagree), `readme`, `none`. |
+| `skill_folders` | Skill folders in the history. |
+| `shared_texts`, `elsewhere_first` | `SKILL.md` texts the registry shares with other owners, and how many of those another owner had first. |
+| `upstream_share` | `elsewhere_first / shared_texts`. |
+| `own_texts`, `copied_share` | All distinct texts of the registry, and the share another owner had first. |
+| `top_upstream` | The owner it shares most first-seen-elsewhere texts with. |
+| `date_vote`, `date_strength` | Vote and strength from dates. |
+| `readme_vote`, `readme_strength`, `readme_phrase` | Vote from a README phrase, and the phrase. |
+| `hand_label` | Filled from the review sheet. Empty in the current run. |
+
+The CSV has the same rows for hand review; a filled `hand_label` overrides the rule on the next run.
+
+### 2.7 `lineages.parquet`, `lineage_versions.parquet`, `lineage_changes.parquet`, `lineages_dropped.parquet` (registry lineages)
+
+`lineages`: one row per English source skill. 188,787 rows.
+
+| Column | Meaning |
+|---|---|
+| `lineage_id`, `repo`, `skill_folder` | The skill. |
+| `former_paths` | Older folder paths it moved from. |
+| `copied_from` | Folder inside the same repo it was copied from, if any. |
+| `first_date`, `last_date` | First and last version dates. |
+| `version_count` | Text versions. |
+| `registry_removed`, `removed_at` | The registry deleted the skill, and when. |
+| `newest_language`, `is_english` | Language of the newest version. |
+
+`lineage_versions`: one row per distinct normalised text of a lineage. 817,485 rows. `version_seq`, `blob`, `normalized_sha`, `commit`, `commit_date`, `release_date` (the date the version was released; equal to `commit_date` in the current run), `body_chars`, `language`, and `same_as_seq` (an earlier version with the same normalised text, when the registry went back to it).
+
+`lineage_changes`: one row per step between consecutive versions. 628,698 rows. The change columns are shared with `copy_changes` (section 3.6). `state` here is `substantive` (245,066), `front_matter_only` (209,300) or `cosmetic` (174,332).
+
+`lineages_dropped`: `lineage_id` and `reason` (`not_english` 35,234, `no_text` 7).
+
+### 2.8 `lineage_package_versions.parquet`, `lineage_folder_manifests.parquet` (package versions)
+
+`lineage_package_versions`: one row per version of the whole skill folder. 970,430 rows. `package_version_seq`, the text `version_seq` it contains, `commit`, `commit_date`, `changed_skill_md`, `changed_scripts`, `changed_other_files`, `file_count`, `script_count`.
+
+`lineage_folder_manifests`: one row per file in each package version. 22,803,855 rows. `path`, `sha`, `mode`, `size`, `file_category` (`script`, `reference`, `asset`, `config`).
+
+### 2.9 `boilerplate_lines.parquet`, signatures (text signatures)
+
+`boilerplate_lines`: lines held by 50 or more owners (`line`, `owners`). 547,906 rows.
+
+128-value MinHash signatures of English dataset texts and registry versions, with shingle counts (binary files). The first two sets are built by text signatures; the third by family trees:
+
+| Files | Signed on | Read by |
 |---|---|---|
-| `repo_full_name` | string | `owner/repo` that holds the file. Joins to `repos.full_name`. |
-| `path` | string | Path of the file inside the repository. |
-| `filename` | string | Exact basename of the file. |
-| `location_class` | string | Where the file sits. Values seen: `canonical`, `skills-dir`, `other` (canonical = standard agent folder such as `.claude/skills/`; the exact rule is defined by the dataset authors). |
-| `file_sha` | string | Content hash. Identical text has the same hash. This is the identity of a distinct skill. |
-| `discovered_at` | string | When the collector found the file. |
-| `content` | string | Full text. Filled only where `dedup_primary = 1` (a few duplicates also carry text; harmless, see `EDA_integrity`). |
-| `content_fetched` | int (0/1) | Whether the text was retrieved. |
-| `frontmatter_valid` | int (0/1) | YAML front matter parsed. Invalid for 13.4% of distinct skills. |
-| `name`, `description` | string | Front-matter fields. `name` is not a unique identity (see `EDA_names`). |
-| `body_chars` | int | Characters after the front matter. |
-| `history_fetched` | int (0/1) | Commit history retrieved. 1 for 458,548 representatives (24.4%). |
-| `composition_fetched` | int (0/1) | Folder contents (siblings) retrieved. |
-| `dedup_primary` | int (0/1) | 1 for the one representative of each `file_sha`. Use this to count distinct skills. |
-| `first_commit_at`, `last_commit_at` | string | Timestamps of the first and last commit touching the file. Only when `history_fetched = 1`. |
-| `commit_count` | int | Commits touching the file. |
-| `sibling_count`, `sibling_bytes` | int | Number and total size of files stored next to the skill. |
-| `has_scripts`, `has_references` | int (0/1) | Skill bundles scripts / reference material. |
-| `content_sha_ok` | int (0/1) | Fetched text matches `file_sha`. |
-| `composition_truncated` | int (0/1) | Folder listing was truncated. |
-| `first_commit_author`, `last_commit_author` | string | Anonymised author code. Bot accounts keep their login. |
-| `first_commit_author_type`, `last_commit_author_type` | string | `User`, `Bot`, `Organization`, or empty. |
-| `first_commit_message`, `last_commit_message` | string | Commit message. Emails and personal names are redacted; AI names in `Co-authored-by` trailers are kept. |
+| `full_dataset_signatures/part_*.npz`, `full_registry_signatures.npz` | The full body | Registry re-hosts, dataset copies, copy families |
+| `dataset_signatures/part_*.npz`, `registry_signatures.npz` | The body with boilerplate lines removed | Family trees |
+| `tree_signatures/part_*.npz`, `tree_signatures/empty_ids.parquet` | The full body, by blob (`id` lists blobs with no shingle) | Family trees (parent search); built by that stage |
 
-Important: history and commit columns exist only for representatives. A skill that was copied has no history on its other copies.
+### 2.10 `lineage_roots.parquet`, `registry_hubs.parquet`, `repo_roles_final.parquet` (registry re-hosts)
 
-### 1.2 `artifact_siblings`
+`lineage_roots`: one row per lineage. 188,787 rows.
 
 | Column | Meaning |
 |---|---|
-| `repo_full_name`, `artifact_path` | The skill the entry belongs to. |
-| `entry_name` | Path of the entry relative to the skill folder. |
-| `entry_type` | `file` or `dir`. |
-| `entry_size`, `entry_sha` | Size in bytes and git hash. |
-| `content`, `content_fetched` | Text of files under a size cap. |
-| `skipped_reason` | Why a file was not fetched. |
+| `copied_from_lineage`, `copied_from_seq` | The older registry lineage and version this one re-hosts. Null for originals. |
+| `rehost_link`, `rehost_similarity` | `exact`, `near` (Jaccard ≥ 0.80) or `near_contained` (containment ≥ 0.80), and the score. 19,779 re-hosted. |
+| `root_lineage`, `chain_length`, `chain_cycle` | The original at the end of the chain, steps to reach it, and a cycle flag (never true). |
+| `is_original` | No older source in another registry (169,008). |
 
-### 1.3 `repos`
+`registry_hubs`: one row per registry: `registry_kind` and `kind_confidence` from registry kinds, `english_lineages`, `rehosted_lineages`, `upstream_share`, `dated_hub_share`, `preview_hub_share`, `is_hub`, and `hub_reason` (a readable sentence).
+
+`repo_roles_final`: `repo_roles` (with `is_registry`) and the final `repo_role` (`repository` 277,389, `registry` 4,104, `registry_copier` 702, `hub` 5) and `hub_evidence`.
+
+## 3. Copy side
+
+### 3.1 `text_links.parquet`, `copy_candidates.parquet`, `links_dropped.parquet`, `copier_seen.parquet` (dataset copies)
+
+`text_links`: one row per linked English text outside the registries. 306,439 rows. `file_sha`, `lineage_id`, `version_seq`, `link`, `jaccard`, `containment`, `similarity_verified` (share of the registry version's lines kept, from a line diff).
+
+| `link` | Rule |
+|---|---|
+| `exact` | Same blob as a registry version. |
+| `near` | MinHash Jaccard ≥ 0.80. |
+| `near_contained` | Containment ≥ 0.80 of the registry version in the text. |
+
+Every non-exact link keeps at least 50% of the registry lines (`similarity_verified >= 0.50`).
+
+`copy_candidates`: one row per dataset file holding a linked text. 1,443,163 rows. `repo`, `path`, `file_sha`, `lineage_id`, `root_lineage`, `version_seq`, `link`, scores, `is_fork`, `same_owner_as_registry`.
+
+`links_dropped`: 5,043 fuzzy links that failed the line check (`reason = line_share_below_min`), with `try_rank` (which candidate of the text it was; the next one is tried).
+
+`copier_seen`: 82,931 unlinked texts that a copier registry holds. `copier_first_date`, `copier_first_repo`, `copier_repos`, `weak_copiers_only` (only copiers with confidence below 0.5).
+
+### 3.2 `copied_skill_history/` (copied-skill history)
+
+The same layout as `registry_history/` (section 2.4) for the 60,958 repositories that hold a copy.
+
+| File | Rows |
+|---|---:|
+| `copied_skill_history_changes.parquet` | 12,079,171 |
+| `copied_skill_history_texts.parquet` | 635,021 |
+| `copied_skill_history_status.parquet` | 60,958 (`ok` 55,296, `gone` 5,646, `error` 7, `empty` 6, `too_large` 3) |
+| `download_targets.parquet` | 1,414,038 (`repo`, `skill_folder`) |
+| `copied_skill_history.duckdb` | The resumable store the parquet files are exported from |
+
+### 3.3 `copy_files.parquet` and helpers (copy families)
+
+`copy_files`: one row per copy file. 1,443,524 rows.
 
 | Column | Meaning |
 |---|---|
-| `full_name`, `owner` | Repository and its owner account. |
-| `stars`, `forks` | Counts. 59.3% of repositories have no stars. |
-| `is_fork` | 1 if a fork. Only 3 are forks (forks are excluded by collection). |
-| `language` | Primary language. |
-| `license` | License; 44.4% declare one. |
-| `description` | Repository description. |
-| `created_at`, `pushed_at` | Creation and last-push dates. |
-| `metadata_fetched` | 0 for 515 repositories whose metadata could not be fetched. |
+| `repo`, `path`, `file_sha`, `lineage_id`, `root_lineage` | The copy and its lineage. |
+| `link`, `link_similarity` | Strongest link: dataset-copy links plus `history_exact` (a history text equals a registry blob, 42,560) and `history_near` (224). |
+| `history_source` | `copied` (has a downloaded history) or `none`. |
+| `presence` | `present` (history downloaded; 1,094,213), `repo_gone` (repository deleted or private; 171,909), `not_cloned` (too large, error or empty, including 3 crawler mirrors; 132,694), `folder_gone` (folder no longer in the repository; 42,394), `not_downloaded` (found after the download ran; 2,314). RQ2 and RQ3 use `present` copies only. |
+| `first_commit_date` | First `SKILL.md` commit of the copy. |
+| `origin_seq`, `origin_date`, `origin_basis` | Origin version: `exact`, `similar_before_date` (most similar version released by the copy's date), `no_date`, or null. |
+| `copied_before_release` | The copy is dated before the matching release (99,803). |
+| `is_fork`, `same_owner_as_registry`, `repo_role` | Repository facts. |
+| `arrival_commit`, `arrival_date`, `batch_size` | Commit that added the folder, and how many copy folders it added. |
+| `arrival_group` | `chosen` (1–4), `small_set` (5–19), `bundle` (20+), `unknown` (no history). |
+| `arrival_in_first_commit` | Arrived at most one day after GitHub created the repository (or earlier, for an imported history). |
+| `removed`, `removed_date` | The copy was deleted before the download. |
 
-There is no contributor-count column.
+`families`: one row per English text. 1,633,285 rows. `family_id`, `family_kind` (`source` 355,069, `copier_seen` 88,536, `no_source` 1,189,680), `best_link`, `registry_self` (text only inside registries), `files`, `repos`, `owners`, and `files_without_forks`, `repos_without_forks` (which also leave out same-owner copies).
 
-### 1.4 `mining_runs`
+`copier_seen_files`: files holding a `copier_seen` text (278,885), with `copier_result` (`repo_first`, `copier_first`, `no_date`).
 
-`run_id`, `artifact_type`, `query`, `started_at`, `finished_at`, `discovered`, `note`.
+`history_link_counts`: files by `link` and `history_source`.
 
-## 2. Generated tables (`src/data/generated_data/`)
+### 3.4 `proven_pairs.parquet`, `link_method_recall.parquet` (link recall)
 
-Built by the SQL scripts in `db/`. See the README for run commands.
+`proven_pairs`: the 42,560 `history_exact` copies, each scored against its proven lineage: `exact`, `jaccard_found`, `containment_found`, `verified_found`, the best scores (`best_jaccard`, `best_containment`, `best_line_share`), `stage5_link`, `current_file_sha` (the copy's text in the dataset) and `current_is_dataset_text` (false when the text changed after the crawl).
 
-### 2.1 `skill_features.parquet` (`db/content_and_structure.sql`)
+`link_method_recall`: one row per `method` (`exact`, `minhash_jaccard`, `containment`, `line_check`, `any_text_method`): `proven_pairs`, `found`, `recall`, `recall_without_forks`, `changed_pairs`, `recall_changed_since_crawl`.
 
-One row per readable distinct skill: `dedup_primary = 1`, body of at least 200 characters, no symlink stub, not a saved redirect page. 1,840,872 rows.
+### 3.5 `family_tree.parquet`, `family_summary.parquet` (family trees)
 
-| Column | Meaning |
-|---|---|
-| `file_sha`, `location_class`, `frontmatter_valid`, `body_chars` | As in `artifacts`. |
-| `desc_chars` | Length of the description. |
-| `body_words` | Whitespace-separated words in the body. |
-| `headings`, `h2` | Markdown headings (any level / level 2). |
-| `numbered_items`, `bullet_items` | Lines starting with `1.` / `-`, `*`, `+`. |
-| `code_blocks` | Fenced code blocks (fence lines divided by 2). |
-| `table_rows`, `links` | Markdown table rows; `[text](url)` links. |
-| `has_examples_section` | A heading named examples, usage, or quick start. |
-| `has_when_to_use` | A heading named when to use, use when, or trigger(s). |
-| `fm_allowed_tools`, `fm_license`, `fm_version_or_metadata` | Front-matter key present. |
-| `non_ascii_ratio` | Share of non-ASCII characters. Above 0.2 is treated as "mostly non-English". |
-
-### 2.2 `file_agents.parquet` (`db/agent_ecosystem.sql`)
-
-One row per file (all 3,797,117): `repo_full_name`, `path`, `file_sha`, `location_class`, `agent_folder`.
-
-`agent_folder` is the first dot-folder in the path: Claude Code (`.claude`), Shared (`.agents`, `.agent`), GitHub Copilot (`.github`), Cursor, Codex, opencode, Gemini CLI, Antigravity, Kiro, Windsurf, Trae, Qwen Code, Kilo Code, Continue, Factory, `Other dot-folder`, or `No agent folder`. This is a tool-family indicator from the path, not proof of which tool wrote the file.
-
-### 2.3 `repo_profile.parquet` (`db/repos.sql`)
-
-One row per repository that holds at least one skill file. All `repos` columns plus:
+`family_tree`: one row per node. 2,026,384 rows (449,950 registry versions, 1,576,434 texts).
 
 | Column | Meaning |
 |---|---|
-| `files` | `SKILL.md` files in the repository. |
-| `distinct_skills` | Distinct `file_sha` in the repository. |
-| `copy_rows` | Files whose text is represented elsewhere (`dedup_primary = 0`). |
-| `copy_share` | `copy_rows / files`: share of rows whose content has its representative (`dedup_primary = 1`) in another row. It depends on which copy GitSkills picked as representative (99.3% of multi-copy contents: the first crawled copy), not on who wrote it, so an origin can score 1.0 (`mattpocock/skills`: 18 original skills, 1.000) and a copier 0.0. Kept for continuity; `s2_repo` uses `shared_share` instead (section 2.5). |
-| `name_has_skill` | `owner/repo` contains `skill` (note: the owner is included, so `github` matches `hub`). `s2_repo` recomputes all three name flags on the repository name only. |
-| `name_is_collection` | Name matches awesome, collection, library, marketplace, registry, or hub. |
-| `name_has_agent` | Name matches claude, agent, codex, cursor, copilot, or gemini. |
-| `size_tier` | `files` bucket: `1`, `2-5`, `6-20`, `21-100`, `101-1000`, `>1000`. |
+| `node_id`, `node_kind` | `registry` (a lineage version) or `copy` (a dataset text). |
+| `blob`, `repo`, `first_date`, `files` | The node's text, a repository holding it, its first date and file count. |
+| `parent_id`, `parent_similarity` | The closest earlier node (MinHash), and the similarity. |
+| `generation` | Steps from the registry trunk: a copy of a registry version is 1, a copy of a copy 2. Registry versions stay at 0. |
+| `approx` | The family hit the 2,000-text cap. No family does in the current run. |
 
-### 2.5 `s2_repo.parquet` (`src/skillsig/s2_features/repo_context.py`, in `src/data/derived/`)
+`family_summary`: one row per family. 1,385,860 rows. `texts`, `member_nodes`, `registry_nodes`, `dated_nodes`, `depth`, `mean_generation`, `repos`, `approx`, `status` (`built`, `registry_only`), `root_basis` (`single`, `trunk`, `none`).
 
-One row per repository in `repo_profile`. Copies `owner, stars, language, created_at, pushed_at, files, copy_share, size_tier, is_fork, distinct_skills`, plus:
+### 3.6 `copy_changes.parquet` (copy against origin)
 
-| Column | Meaning |
-|---|---|
-| `repo_name` | Part after `owner/`. |
-| `name_is_collection` | `repo_name` matches awesome, collection, library, marketplace, registry, or hub (not inside `github`). |
-| `name_has_skill`, `name_has_agent` | `repo_name` has `skill`; or claude, agent, codex, cursor, copilot, gemini. |
-| `shared_share` | Share of the repository's rows whose `file_sha` also appears in at least one other repository. Does not depend on the representative choice; does not say who copied whom. |
-| `copied_in_share` | Share of rows whose `file_sha` is a known registry blob (`s1_registry_matches`) with an origin other than this repository. Covers registry content only. |
-| `registry_origin_share` | Share of rows whose `file_sha` is a registry blob that this repository originated. |
-| `repo_kind` | First match: `A_collection` (collection name, or `files >= thresholds.collection_files_min`, or `shared_share >= thresholds.collection_copy_share_min`), `B_agent_tooling` (skill or agent word in `repo_name`), else `C_project`. |
-| `benchmark_like_name` | `repo_name` has sample, bench, demo, mirror, collection, or `test` at a word start (not `latest`). |
-| `age_days_at_snapshot` | Snapshot date minus `created_at`. |
-
-### 2.6 `s2_types.parquet` (`src/skillsig/s2_features/skill_type.py`, in `src/data/derived/`)
-
-One row per distinct skill (`dedup_primary = 1`). Context only; no label reads it.
+One row per copy with an origin. 1,274,836 rows. The current text (`current_basis` = `latest_history` or `dataset`) is compared with the origin version (`origin_seq`).
 
 | Column | Meaning |
 |---|---|
-| `skill_type` | First matching keyword rule (v1) on name + description; the first 500 body characters when both are empty; else `unclassified` ("not covered by the keyword rules", not "unknown"). |
-| `skill_types_all` | Every matching type in rule order (27% of skills match two or more). |
-| `type_source` | `front_matter`, `body`, or `none`. |
-| `type_version` | `v1`. The v0 rules stay in the code as `RULES_V0`. |
+| `lines_added`, `lines_removed` | Body lines from a line diff. |
+| `body_change_pct` | Changed body lines as a share of the origin's lines. |
+| `share_of_old_lines_kept` | Origin lines still present. |
+| `headings_added`, `headings_removed`, `commands_added`, `scripts_mentioned_added`, `network_refs_added`, `names_added` | Lists of what was added or removed. `names_added` reads the whole file. |
+| `steps_added` | Numbered steps added. |
+| `state` | `unchanged` (same body), `cosmetic` (under 5% of body lines), `substantive` (5% or more). |
+| `name_changed`, `description_changed` | Front-matter `name` / `description` changed. |
+| `fm_keys_added`, `fm_keys_removed`, `fm_keys_changed` | Front-matter keys. |
+| `allowed_tools_added`, `allowed_tools_removed`, `permissions_changed` | `allowed-tools` changes. |
+| `customized` | Added a project name to the body, a script, a step, a command or a heading. |
+| `heading_overlap` | Share of headings the copy added that the registry also added later. Null when the copy added none. |
 
-### 2.7 `s2_scaffold.parquet` (`src/skillsig/s2_features/scaffold.py`, in `src/data/derived/`)
+### 3.7 `copy_history_edits.parquet`, `change_profile.parquet` (copy against origin)
 
-One row per distinct readable skill (same filter as `s2_clusters`). Structural templating signals; no label reads it yet. "Owners" are distinct owners of each skill's representative repository, so one author's house style does not count as shared. Built by `python -m skillsig features --only scaffold`.
+`copy_history_edits`: one row per edit inside a copy's history. 149,900 rows. `from_blob`, `to_blob`, `commit`, `commit_date`, `inherited`, the change columns of 3.6, and `change_kind`:
+
+| `change_kind` | Meaning |
+|---|---|
+| `sync` | The new text is a version of the copy's own lineage, byte for byte. |
+| `other_source` | The new text is a version of another lineage. |
+| `local` | Not a known registry text. Not proof that a person wrote it. |
+
+`change_profile`: four rows, one per `population` (`registry_update`, `copy_local_edit`, `copy_sync`, `copy_vs_origin`), with `changes` and the shares `share_substantive`, `share_headings_added`, `share_commands_added`, `share_network_added`, `share_scripts_added`, `share_permissions_changed`.
+
+### 3.8 `copy_version_similarity.parquet` (version scores)
+
+One row per version of each copy. 1,451,336 rows. `version_seq`, `commit_date`, `blob`, `basis` (`history`, `dataset`), `change_kind` (`copy` = the first version, `local`, `sync`, `other_source`, `inherited`), `change_notes`, and for each of four targets the columns `<t>_jaccard`, `<t>_containment`, `<t>_verified`, `<t>_lines_added`, `<t>_lines_removed`, `<t>_body_change_pct`:
+
+| Target | Compared with |
+|---|---|
+| `prev` | The copy's previous version |
+| `origin` | The origin version |
+| `at_date` | The newest registry version on or before this version's date (`at_date_seq`) |
+| `newest` | The newest registry version (`newest_seq`) |
+
+Scores use exact shingle sets of the whole body, with no boilerplate removed. Identical texts score 1.
+
+### 3.9 `copy_folder_changes.parquet`, `copy_version_folder_summary.parquet` (folder comparison)
+
+`copy_folder_changes`: one row per file that differs between a copy version's folder and a target package. 9,094,450 rows. `target` (`prev`, `origin`, `at_date`, `newest`), `file_path`, `old_file_path`, `result` (`added`, `removed`, `modified`, `renamed`, `same` = same sha, new mode), `old_sha`, `new_sha`, `mode_changed`, `category`, `size_change`, `risk_flags`, and `new_risk_flags` (flags the new script has and the target's file did not: `network`, `runs_commands`, `deletes_files`, `reads_secrets`, `installs_packages`, `obfuscated`; null when not checked).
+
+`copy_version_folder_summary`: one row per compared pair, zeros included. 3,764,919 rows. `target_package_seq`, `files_added`, `files_removed`, `files_modified`, `files_renamed`, `scripts_added`, `scripts_modified`, `new_risky_scripts`, `missing_scripts` (named in `SKILL.md`, not in the folder), `hidden_scripts` (in the folder, never named), `folder_source` (`history`, `dataset_snapshot`).
+
+### 3.10 `copy_staleness.parquet` (staleness)
+
+One row per copy file. 1,443,524 rows.
 
 | Column | Meaning |
 |---|---|
-| `owner` | Owner of the representative repository (lower case). |
-| `placeholder_count` | Unfinished-authoring markers outside code fences: `[TODO …]`/`[TBD …]`/`[FIXME …]`/`[placeholder …]`, line-start `TODO:`, `<placeholder>`, `replace this`, `lorem ipsum`, `your-skill-name`. Runtime parameters such as `{{var}}` or `<skill-name>` are not counted. |
-| `placeholder_generator` | `skill-creator` when the text keeps any marker line from anthropics/skills `init_skill.py`; else null. |
-| `outline_key`, `outline_len` | Hash of the canonical heading list (level, lower case, no numbering or punctuation, skill name as `<name>`), and its length. Null / 0 when there are no headings. |
-| `outline_family_id`, `outline_family_owners` | Near-identical outlines (MinHash LSH candidates, heading-sequence edit similarity ≥ `scaffold.outline_sim_min`) and the owners using the family. |
-| `fm_key`, `fm_key_owners` | Ordered front-matter keys (`name\|description\|license`) and owners sharing them. |
-| `layout_key`, `layout_owners` | Sorted top-level folder entries (`references/\|scripts/`), `SKILL.md` excluded; null when folder contents were not fetched or empty. |
-| `masked_sha`, `masked_owners` | Body hash after masking skill name, repo, URLs, paths and numbers; owners sharing it (renamed copies). |
-| `line_count` | Distinct normalised body lines of at least `scaffold.line_min_chars` characters. |
-| `shared_line_frac` | Share of those lines held by at least `scaffold.line_owners_min` owners. Null when `line_count = 0`. |
-| `customization` | `1 - shared_line_frac`. |
-| `scaffold_basis` | First match: `generator`, `placeholder` (≥ `placeholder_min`), `masked_copy` (owners ≥ `templated_copies_min`), `shared_lines` (≥ 3 lines and frac ≥ `shared_frac_min`), `outline` (length ≥ `outline_len_min`, family owners ≥ `owners_min`, not in `outline_stoplist`, and a non-generic front-matter key set or a folder layout shared by ≥ `owners_min` owners); else null. |
+| `current_basis`, `current_blob` | Where the current text came from (`history`, `dataset`) and its blob. |
+| `held_seq`, `held_basis`, `held_similarity`, `held_release_date` | Version the copy holds now: `exact_current`, `similar_before_date`, `copied_before_release` (none held), `no_overlap` (none held). |
+| `as_of_date`, `as_of_basis` | Date the copy is measured at: `registry_snapshot`, `dataset_capture` or `copy_removed`. |
+| `latest_seq` | Newest version released by the as-of date. |
+| `skill_md_versions_behind`, `first_missed_release` | Text versions missed, and the first one's date. |
+| `package_held_seq`, `package_basis`, `package_versions_behind`, `first_missed_package` | The same for the folder. `package_basis`: `measured`, `files_not_kept` (took the text only), `no_folder`, `no_package`. |
+| `missed_script_updates` | Missed package versions that changed a script. |
+| `days_stale` | Days from the first missed release (text or package) to the as-of date. Used for the time-to-update analysis. |
+| `time_lag_days` | Days from the held release to the newest release by the as-of date, the larger of text and folder. Uses release dates only; 0 when up to date, null when no version is held. Sets `stale`. |
+| `missed_substantive`, `missed_commands`, `missed_network`, `missed_scripts` | Number of missed updates of each kind (per update, not per line). |
+| `missed_risky` | Any missed update added a command, a network reference or a script, or changed a script's risk flags. A rule, not a hand label. |
+| `stopped_changing_at` | Last change of the copy. |
+| `copied_before_release` | As in `copy_files`. |
+| `registry_removed`, `days_since_removed` | The registry deleted the skill. |
+| `copy_state` | See below. |
+| `stale_after_days` | The cutoff used (30). |
 
-`results/s2_scaffold_top_outlines.csv` lists the 200 outlines with the most owners, for filling `scaffold.outline_stoplist`. `python -m skillsig evaluate --only scaffold_check` writes `results/s4_scaffold_{overlap,recall,agent_confound,spot}.csv`.
-
-### 2.8 `s2_commit.parquet` (`src/skillsig/s2_features/commit.py`, in `src/data/derived/`)
-
-One row per distinct skill (`dedup_primary = 1`). Commit fields describe the representative's repository. Every column except `file_sha` and `history_fetched` is null when `history_fetched` is false.
-
-| Column | Meaning |
-|---|---|
-| `history_fetched` | GitSkills fetched commit history for the representative (`artifacts.history_fetched = 1`). |
-| `commit_count`, `first_commit_at`, `last_commit_at` | Copied from `artifacts`. |
-| `span_days` | Days from the first to the last commit. |
-| `ai_trailer_first`, `ai_trailer_last` | A `Co-authored-by:` line on the first / last commit names an AI tool (Claude/Anthropic, Cursor, Copilot, Codex/OpenAI, Gemini). |
-| `ai_tool_first`, `ai_tool_last` | The tools named, comma-separated in a fixed order (`claude,cursor,copilot,codex,gemini`). |
-| `ai_trailer_first_ext`, `ai_trailer_last_ext`, `ai_tool_first_ext`, `ai_tool_last_ext` | Extended detector: also counts generator lines such as "Generated with Claude Code" and other coding agents (`other_agent`). |
-| `first_author_class` | `user`, `organization`, `coding_agent_bot`, `noncoding_bot` (CI, release, sync bots) or `unknown`. |
-| `coding_agent_bot`, `noncoding_bot` | `first_author_class` equals that class. |
-| `batch_size` | Representatives with history sharing this skill's repository and `first_commit_at`. |
-| `is_bulk` | `batch_size >= thresholds.bulk_batch_min` (6). |
-| `msg_class_first` | First-commit message class, trailers removed: `install_sync_import`, `scaffold`, `conventional`, `add_upload`, `short_generic`, `other`. Context only; no label reads it. |
-
-### 2.9 `s2_template.parquet` (`src/skillsig/s2_features/template_sim.py`, in `src/data/derived/`)
-
-One row per distinct readable skill: its nearest registry version.
-
-| Column | Meaning |
-|---|---|
-| `match_kind` | `exact` (same blob as a registry version), `near` (estimated Jaccard >= `thresholds.templated_jaccard_min`) or `none`. |
-| `nearest_blob`, `nearest_lineage_id` | The nearest registry version and its lineage (`s1_registry`). |
-| `est_jaccard` | MinHash estimate of 5-word-shingle Jaccard similarity to `nearest_blob`. |
-
-### 2.10 `s2_clusters.parquet` (`src/skillsig/s2_features/minhash_cluster.py`, in `src/data/derived/`)
-
-One row per distinct readable skill per threshold (`minhash.lsh_threshold` 0.8 and `minhash.lsh_threshold_low` 0.6).
-
-| Column | Meaning |
-|---|---|
-| `threshold` | LSH similarity setting of the row. Labels read only the 0.8 rows. |
-| `cluster_id`, `cluster_size` | Connected component of LSH candidate links and its size. Links can chain, so members need not be pairwise similar. |
-| `nn_sim_est` | Best estimated similarity to any LSH candidate neighbour; null for a skill with none. |
-
-### 2.4 `sibling_files.parquet` (`db/siblings_data.sql`)
-
-One row per bundled file (`entry_type = 'file'`): `repo_full_name`, `artifact_path`, `entry_name`, `entry_size`, `entry_sha`, `skipped_reason`, plus:
-
-| Column | Meaning |
-|---|---|
-| `top_folder`, `subfolder` | First path segment; `(skill root)` when the file sits next to `SKILL.md`. |
-| `ext` | Lower-case file extension. |
-| `file_category` | `script / code`, `documentation`, `data / config`, `media / asset`, `web / template`, `no extension`, or `other`. |
-
-## 3. Derived signals and labels
-
-Defined in `src/notebooks/EDA_authorship.ipynb`. `EDA_content` and `EDA_repos` rebuild the same rules so each notebook runs alone. They are heuristics, not verified authorship.
-
-| Signal | Definition |
-|---|---|
-| AI trailer | `first_commit_message` has a `Co-authored-by:` line naming Claude, Anthropic, Cursor, Copilot, Codex, OpenAI, or Gemini. |
-| Coding-agent bot | First commit authored by a bot account that is a coding agent. CI, release, and distribution bots (for example `github-actions[bot]`) are not an authorship signal. |
-| Batch | Representative skills (`dedup_primary = 1`) that share a repository and `first_commit_at`. |
-| Bulk install | Batch of 6 or more skills added at the same time. Installation, import, generation or mixed work are possible; a trailer or bot author may then describe that event rather than the writing. |
-| Copy count | Number of files sharing the same `file_sha`. |
-
-### Sprint 1 authorship label (first matching rule wins)
-
-The notebook rule. The pipeline's `s3_labels_v1` applies the same rules (same counts); later versions are below.
-
-| Label | Rule | Skills | Share |
+| `copy_state` | Rule | All copy files | Present copies |
 |---|---|---:|---:|
-| `highly_templated` | `file_sha` occurs in 10 or more files. | 35,768 | 1.9% |
-| `agent_assisted` | History fetched, batch under 6, first author not a non-coding bot, and a coding agent authored the first commit or it has an AI trailer. | 80,114 | 4.3% |
-| `likely_human` | History fetched, committed alone, first author type `User`, no AI trailer on first or last commit, text occurs in exactly one file. | 62,798 | 3.3% |
-| `insufficient_evidence` | Everything else (no history, bulk install not already templated, non-coding bot, batch of 2-5 with no agent signal, organization or unlinked author, copy count 2-9). | 1,699,301 | 90.5% |
+| `up_to_date` | Behind on neither text nor folder | 403,889 | 221,221 |
+| `behind` | Behind, time lag within the cutoff | 56,477 | 27,790 |
+| `stale` | Behind, time lag over the cutoff | 821,069 | 698,342 |
+| `orphaned` | The registry removed the skill | 73,264 | 60,592 |
+| `removed` | The copy was deleted in its own repository | 65,975 | 65,975 |
+| `predates_registry` | No held version: the text is dated before every release (`copied_before_release`) | 22,139 | 19,584 |
+| `diverged` | No held version: linked as a copy, but shares no shingle with any version (`no_overlap`) | 711 | 709 |
 
-Important Notes:
+States are checked in the order `removed`, `orphaned`, then the two no-version states, then `up_to_date`, `stale`, `behind`. The present column is the RQ3 population (1,094,213).
 
-- `likely_human` means "no AI signal found", not confirmed human writing.
-- `insufficient_evidence` is a coverage limit, not a fourth kind of author.
-- The label is the outcome variable of the research question.
-- Commit message class (not an input to the label): install/sync/import, repository scaffold, conventional prefix, add/upload, short generic (12 characters or fewer), other. `Co-authored-by`, `Signed-off-by`, and `Generated-by` lines are removed before classifying.
+### 3.11 `sync_events.parquet` (staleness)
 
-### Pipeline label tables (`s3_labels_v1`, `s3_labels_v2`, `s3_labels_v2_1`)
+One row per moment a copy took a registry version, byte for byte. 919,552 rows. `commit`, `commit_date`, `event_kind` (`copy` 856,314 = first arrival, `update` 62,078, `downgrade` 1,160), `from_seq`, `to_seq`, `versions_skipped`, `release_date`, `lag_days` (negative when the copy's git date is before the release).
 
-Built by `python -m skillsig label --only rules_v1|rules_v2|rules_v2_1` into `src/data/derived/`. One row per distinct skill (1,877,981). `s3_labels_v2_1` is the current label. Rule details: [docs/stages/s3_labeling/](docs/stages/s3_labeling/README.md).
+## 4. Settings
 
-| Column | Table | Meaning |
-|---|---|---|
-| `label` | all | `highly_templated`, `agent_assisted`, `likely_human` or `insufficient_evidence`. |
-| `reasons` | all | Reason codes of the rules that fired (list below). Never empty. |
-| `copies` | v1 | Files in `artifacts` sharing this `file_sha`. |
-| `templated_basis` | v2, v2.1 | First templated reason that applies: `registry_exact`, `registry_near`, `cluster`, `copy_count`; null when not templated. |
-| `confidence` | v2, v2.1 | `high`, `medium` or `low` (heuristic, not a calibrated probability). |
-| `v1_label` / `label_v1`, `label_v2` | v2 / v2.1 | Earlier labels, kept for comparison. |
-| `flag_templated`, `flag_disclosed_agent` | v2.1 | Templated evidence and disclosed agent involvement, set whatever the label. |
-| `revised` | v2.1 | `commit_count >= thresholds.human_min_commits` and `span_days >= thresholds.human_min_span_days`. |
-| `human_signal_count` | v2.1 | 0-5: revised, batch of 1, one copy, `user` author, history without disclosure. |
-| `conflict` | v2.1 | `flag_templated` and `flag_disclosed_agent` both true. |
-| `filter_short`, `filter_case_variant`, `filter_pre_format` | v2.1 | Body under `thresholds.min_body_chars`; file not named exactly `SKILL.md`; first commit before 2025-10-01. Flags only; nothing is dropped. |
+Every cutoff is a named value in `src/skill_genealogy/settings.py`.
 
-**Reason codes and the column each one reads:**
+| Setting | Value | Used for |
+|---|---:|---|
+| `TREE_CHECK_MIN_STARS` | 100 | Registry and tree-check star floor |
+| `MIN_ENGLISH_LETTER_SHARE` | 0.75 | A text below this Latin-letter share cannot be English |
+| `BOILERPLATE_MIN_OWNERS` | 50 | A line held by this many owners is boilerplate |
+| `NEAR_COPY_MIN_JACCARD` | 0.80 | `near` links |
+| `NEAR_COPY_MIN_CONTAINMENT` | 0.80 | `near_contained` links |
+| `MIN_VERIFIED_LINE_SHARE` | 0.50 | Line check for every fuzzy link |
+| `SUBSTANTIVE_BODY_CHANGE_PCT` | 5 | `cosmetic` versus `substantive` |
+| `ARRIVAL_CHOSEN_MAX`, `ARRIVAL_BUNDLE_MIN` | 4, 20 | Arrival groups |
+| `STALE_AFTER_DAYS` | 30 | `behind` versus `stale` (override with `--stale-days`) |
 
-| Reason code | Column(s) | Fires when |
-|---|---|---|
-| `no_history` | `s2_commit.history_fetched` | No commit history. |
-| `copies=N`, `copies>=10` | `s3_labels_v1.copies` | Copy count of the text. |
-| `copy_count` | `s3_labels_v1.copies` | `copies >= thresholds.templated_copies_min` (10). |
-| `registry_exact`, `registry_near` | `s2_template.match_kind`, `est_jaccard` | Exact or near match to a registry version. |
-| `registry_origin` | `s2_template.nearest_lineage_id`, `artifacts.repo_full_name` | The skill is the registry's own file; registry reasons are skipped. |
-| `cluster` | `s2_clusters.cluster_size` (threshold 0.8) | Component of `thresholds.templated_copies_min` (10) or more. |
-| `ai_trailer_first:<tools>`, `ai_trailer_last:<tools>` | `s2_commit.ai_tool_first`, `ai_tool_last` | AI co-author trailer on the first / last commit. |
-| `coding_agent_bot`, `noncoding_bot` | `s2_commit.first_author_class` | First commit by that kind of bot. |
-| `author=user`, `author=organization`, `author=unknown` | `s2_commit.first_author_class` | Author class when it explains the label. |
-| `batch_size=N`, `bulk_batch>=6` | `s2_commit.batch_size` | Batch size; bulk when at least `thresholds.bulk_batch_min`. |
-| `no_ai_trailer`, `no_agent_signal` | `s2_commit.ai_trailer_first`, `ai_trailer_last`, `coding_agent_bot` | No disclosure on the commits read. |
-| `trailer_in_bulk`, `trailer_last_only`, `trailer_ext_only`, `trailer_other` | `s2_commit.is_bulk`, `ai_trailer_*`, `ai_trailer_*_ext`, `coding_agent_bot` | v2.1: why v2 left a disclosed skill as insufficient (bulk batch; last commit only; extended detector only; other). |
-| `revised`, `not_revised` | `s2_commit.commit_count`, `span_days` | v2.1 human confidence (see `revised`). |
-| `conflict:templated+disclosed` | `flag_templated`, `flag_disclosed_agent` | v2.1: templated and disclosed; confidence drops one level. |
+## 5. Known data caveats
 
-### Independent evidence dimensions (`s3_evidence.parquet`)
-
-Built with `python -m skillsig label --only evidence`. This adds an evidence report;
-historical labels and independent annotations are preserved. See
-[the full schema definitions](docs/stages/s3_labeling/evidence.md).
-
-| Field | Meaning |
-|---|---|
-| `reuse_signal` | Compact display category: `exact_content_shared`, `near_duplicate_signal`, `scaffold_signal`, `no_reuse_signal_observed`, `reuse_not_assessed`. |
-| `flag_exact_content_shared` | Same bytes in at least two dataset files, without claiming copying direction. |
-| `flag_registry_exact`, `flag_registry_near` | Registry match signals; known registry origin excluded; near requires measured similarity at the configured cutoff. |
-| `flag_near_duplicate_cluster` | At least two members in the primary LSH component; candidate/transitive evidence, not all-pairs verification. |
-| `flag_scaffold`, `scaffold_basis` | Existing structural candidate evidence and its basis; manual validation incomplete. |
-| `agent_signal` | `disclosed`, `no_disclosure_observed`, or `history_unavailable`. No human-authorship verdict. |
-| `disclosure_first`, `disclosure_last`, `coding_agent_bot` | Available disclosure evidence; may concern installation or maintenance. |
-| `bulk_commit`, `batch_size` | Context retained without suppressing the observation of disclosure. |
-| `reuse_and_disclosure` | Any reuse flag and disclosed involvement co-occur; not a contradiction or confidence penalty. |
-| `legacy_label`, `legacy_templated_basis`, `legacy_conflict` | Unchanged historical v2.1 interpretation retained for comparison, not used as new authorship conclusions. |
-| `copies`, `cluster_size`, `registry_origin`, `text_assessed`, `history_fetched`, `disclosed_agent` | Supporting counts/coverage/flags. Text not assessed does not mean original; no observed disclosure does not mean human. |
-
-The reuse display category prioritizes exact over near over scaffold for a compact
-matrix; underlying flags overlap and must not be summed. Evidence at two copies or
-cluster members is intentionally broader than the old ten-copy templated rule.
-
-## 4. Known data caveats
-
-- Commit fields describe the representative's repository, not its copies.
-- The dataset holds public repositories only and is a lower bound (GitHub code search limits apply: default branch, files under 384 KB, and others).
-- The format launched in October 2025. Commits before 2025-10-01 are files that existed before becoming a `SKILL.md`.
-- Author accounts are anonymised with a key that is not distributed.
-- `content` text keeps the license of its origin repository. Check `repos.license` before reusing it.
+- Origin is the earliest version among the selected registries, not the author.
+- 24.2% of copy files (349,311) have no downloaded history and are measured from their dataset text only; RQ2 and RQ3 leave them out (`presence`).
+- No registry kind, link or change label has been checked by hand.
+- See [THREATS_TO_VALIDITY.md](THREATS_TO_VALIDITY.md).

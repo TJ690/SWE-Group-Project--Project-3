@@ -1,37 +1,31 @@
-# Threats to Validity
+# Threats to Validity: Skill Genealogy
 
-Here is what limits our study. Our labels are clues about who wrote a skill, not confirmed facts.
+A link says two texts are the same skill; it does not prove who copied whom. Numbers are from the full run of 27 November 2026. The [Sprint 3 report](report/sprint3_report.md) gives the checks behind them, and the [design pages](docs/skill_genealogy/design/README.md) list the limits of each stage.
 
-1. We can't see who actually wrote a skill, so our labels are only clues, and "likely human" just means we didn't spot any sign of AI.
-2. An AI note in a commit might only mean someone installed the skill, and some tools don't leave a note at all.
-3. Finding the same skill in lots of places doesn't mean it came from a template.
-4. Only about one in four skills has commit history, and most of those come from early adopters and Claude Code users.
-5. A 120-skill blind spot-check, a second rater on 40 overlapping skills and a third
-   rater on 60 skills now exist. A and B agree on 21/40 (52.5%, kappa 0.288), A and C on
-   33/60 (55.0%, kappa 0.308), and B and C on 14/21 (66.7%, kappa 0.465). These are judgments
-   of visible evidence, not verified authorship. Precision against either rater is
-   indicative, and a single-rater reference is uncertain. The blind sheets omit copy
-   counts and paired source texts, limiting validation of copy-based templated labels.
-   See [the annotation review](docs/report/ANNOTATION_REVIEW.md).
-6. A shared heading outline may come from AI writing style or from best-practice guides rather than a template, so the scaffold outline signal needs a stoplist and the agent-confound check.
-7. Copying and agent involvement are not mutually exclusive. The historical label
-   precedence hides some disclosures in templated content. The independent evidence
-   report retains both dimensions and treats co-occurrence as expected, not a conflict.
-   Exact sharing does not identify copying direction; near-duplicate components may
-   chain through candidate links; scaffold signals remain incompletely validated.
-   The old annotation scores do not validate the new two-dimensional evidence report.
-8. Near registry matches and generic clusters share a similarity mechanism. Agreement
-   on near matches is not independent recall on verified copies. Exact-match recovery
-   is reported separately, and neither positive-only reference establishes overall
-   precision. The evidence-aware paired review supplies comparison texts and allows
-   uncertain judgments; it remains separate from the original blind annotations.
-9. Text-model AUC measures proxy-label discrimination. Nonrandom disclosure and
-   label noise can bias it in either direction; no guaranteed lower bound on true
-   authorship performance is established. Precision and coverage depend on the
-   assumed class prior and have not been validated in the no-history population.
-10. Similar agreement estimates for full and trailer-only rules do not establish
-    equivalence or show whether a trailer describes writing, installation, or maintenance.
-    The predicted subsets differ, and true workflow roles have not been independently verified.
-11. Threshold sensitivity currently measures aggregate shares. Opposing item-level
-    changes can cancel; individual stability and threshold interactions are unmeasured.
-12. A 12-skill pilot, labeled from skill text alone and without written rules, had an agreement of 5 of 12 (41.7%, kappa 0.18). It tested the labeling approach and cannot be compared with the spot check, which used different rules, evidence, and samples.
+## Measurement error
+1. **Origin is not authorship.** The origin is the earliest version found among the selected registries; the true author may be elsewhere. 99,803 copy files (6.9%) are dated before the release they match, so their link means "same skill as", not "copied from".
+2. **Link precision is not measured by hand, and recall was measured on previously linked copies.** The links find 98.5% of 42,560 copies proven by git history (93.1% of those whose text changed since the crawl). These copies were drawn from copies the search had already linked, so this is not recall across all copies; a copy that no method found cannot be in the set. Planted copies test what the search misses, and no planted non-copy was linked. Precision of the looser links (`near`, `near_contained`) on real data has not been checked by hand.
+3. **Staleness is measured by release dates, not by what a release changed.** A copy is stale when the release it holds is more than 30 days older than the newest registry release (text or folder). A typo fix counts as much as a changed command. What a missed update added (a command, a network reference, a script) comes from pattern rules. Targeted fixes come from commit subjects, and many "fix" commits are clean-ups. No registry change has been labelled by hand yet.
+4. **Change labels and risk flags are rules.** "Substantive" means at least 5% of body lines differ, and a script risk flag is a regex match that can hit a comment.
+5. **Registry labels are rule-based.** Source and copier labels come from a date vote and a README vote. 487 registries have a confidence below 0.5, and none has a hand label.
+6. **Git dates and the cutoff move the lag.** Authors can set commit dates, and rewritten histories move them. The stale share is 63.8% at 30 days and 39.4% at 180 days. Repositories that sync automatically pull the median update lag to 0 days.
+
+## Dataset bias and generalizability
+7. **GitSkills is a code-search sample.** It holds only part of each repository's skills, so some sources may be missing.
+8. **The time window is short.** 91% of copied folders first appear between January and June 2026, so copies have had little time to fall behind or update.
+9. **English only, almost no forks.** 13.0% of texts are not English and are left out. The dataset holds only 3 forks.
+10. **Copying among non-registry repositories is not measured.** Texts with no registry source are not linked to each other.
+
+## Confounding
+11. **One hub carries a quarter of the copies.** 26.8% of present copies come from `sickn33/agentic-awesome-skills`. Without them, the stale share falls from 63.8% to 52.9%.
+12. **Link kind goes with change.** Exact links are almost never substantive, while containment links almost always are, so RQ2 is reported by link kind.
+13. **Arrival goes with hub and age.** Bundles come more often from the hub, which releases often. That bundle copies lag more may come from what is bundled, not from how it arrived.
+
+## Missing data
+14. **A quarter of copy files are outside RQ2 and RQ3.** They are deleted repositories (11.9%), repositories not cloned (9.2%) and removed folders (2.9%). If deleted copies were more often stale, RQ2 and RQ3 are biased. With all copy files, the stale share is 56.9%.
+15. **Updates are visible for only some copies.** The update rate is measured on 856,896 of the 1,094,213 present copies, the ones whose history holds a release text exactly.
+16. **Registry histories are incomplete.** 33 registries were gone, 2 failed to download, and 59 have no English lineage.
+
+## Reproducibility
+17. **The clones cannot be downloaded again as they were.** GitHub changes over time, so a new download gives different numbers. The steps after the download run offline and give the same output, but the saved clones (about 20 GB) are not in the repository.
+18. **Dev runs and older documents are not evidence.** The 30-registry dev sample gives very different shares, and the security scan has run on dev only. Reviews and stage reports written before the 27 November rerun use older tables.

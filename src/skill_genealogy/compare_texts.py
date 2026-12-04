@@ -33,7 +33,6 @@ from skill_genealogy.text_helpers import (
 )
 
 # Generic words from a repo path. A project name has to be more specific.
-# The list is the one in the G03 card.
 _NAME_STOP_WORDS = frozenset(
     {
         "skill",

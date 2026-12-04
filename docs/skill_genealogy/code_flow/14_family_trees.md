@@ -2,7 +2,7 @@
 
 Stage 8. [Copy families](13_copy_families.md) (stage 7) gave every English text one family. This stage turns each family into a tree: a source family starts with its registry versions, every other text hangs under the most similar text that is older than it, and the generation counts the steps from the registry. RQ1 reads the summary for the size and depth of families; the tree viewer and the repo chain draw the rows. It reads saved tables only; no network. Card G18.
 
-The code is `src/skill_genealogy/build_family_trees.py`. It reuses the signature loaders of `find_copies.py` (stage 5a/5c). The parent of a text is the closest earlier text, **not a proof of who copied whom**.
+The code is `src/skill_genealogy/build_family_trees.py`. It reuses the signing code of `find_copies.py` (stage 5a), without boilerplate removal. The parent of a text is the closest earlier text, **not a proof of who copied whom**.
 
 ## Scripts
 
@@ -18,7 +18,7 @@ bash scripts/skill_genealogy/dev_mode/14_family_trees.sh [--force]
 bash scripts/skill_genealogy/full_run/14_family_trees.sh [--force]
 ```
 
-The same in the background with `caffeinate`, log in `logs/build_family_trees_<date>.log`. The stage skips when both outputs exist. `--force` keeps the old files until the new build has finished and then replaces them, so a failed run leaves the previous outputs in place.
+The same in the background with `caffeinate`, log in `logs/build_family_trees_<date>.log`. The stage skips when both outputs exist. The first full run signs about 800,000 blobs (about 20 minutes) into `tree_signatures/`; later runs reuse them. `--force` keeps the old files until the new build has finished and then replaces them, so a failed run leaves the previous outputs in place.
 
 ```bash
 bash scripts/skill_genealogy/tests/14_family_trees.sh
@@ -32,8 +32,8 @@ Runs `tests/skill_genealogy/test_build_family_trees.py` and the doctests of `bui
 
 ## Inputs
 
-- Dev or full data folder: `families.parquet` and `copy_files.parquet` (stage 7), `lineage_versions.parquet` (4a), `lineage_roots.parquet` (5b), `registry_signatures.npz` (5a).
-- Full data folder (shared by dev and full): `dataset_signatures/` (5a).
+- Dev or full data folder: `families.parquet` and `copy_files.parquet` (stage 7), `lineage_versions.parquet` (4a), `lineage_roots.parquet` (5b).
+- Stage 3 `registry_history_texts.parquet` and GitSkills `artifacts` (`content`), for the full-body signatures. Signatures already in `tree_signatures/` are reused.
 - GitSkills `artifacts` (`repo_full_name`, `path`, `file_sha`, `first_commit_at`), for the date of every text that is not a copy file.
 
 A missing file names the command that builds it.
@@ -44,7 +44,9 @@ A missing file names the command that builds it.
 
 **Step 2: Leaves.** A singleton or copier-only family has one text and nothing to compare. Each text is one root node (generation 0, no parent), written in one frame.
 
-**Step 3: Signatures.** The registry signatures plus the dataset signatures of the texts of the remaining families are stacked into one `uint32` matrix; a dictionary maps `lineage#version` or the blob sha to its row. Registry texts that are the registry's own (`registry_self`) are not nodes of the copy side.
+**Step 3: Signatures (A37b).** Every text of the remaining families and every registry version of those families is signed on its **whole body**: normalised, front matter removed, 5-word shingles, 128-value MinHash, the same as stage 5a but with no boilerplate line removed (`full_body_signature`). Signatures are kept by blob sha in `tree_signatures/`, so only blobs not yet on disk are signed: registry texts from the stage 3 texts table (Q4.2, batches of `LINEAGE_TEXT_BATCH`), dataset texts and registry blobs the table lacks from the artifacts (Q8.2, chunks of `SIGNATURE_CHUNK_ROWS`), in a pool of `DOWNLOAD_WORKERS`. A blob with no shingle is listed in `empty_ids.parquet` and not read again. The matrix is `uint32`; a dictionary maps the blob sha to its row. Registry texts that are the registry's own (`registry_self`) are not nodes of the copy side.
+
+**Why not the stage 5a signatures.** 5a removes lines held by 50 or more owners. For a skill copied into thousands of repos, that is most of its own text (117 of 130 lines of skill-creator v1), and the score of a near-exact copy drops to 0.05. Inside a family the shared lines are the evidence, not noise.
 
 **Step 4: One tree per family (A36, A37).** Families are built one by one, in id order.
 
@@ -78,10 +80,11 @@ a source family                      an independent family
 **Rule.**
 
 1. **Order.** In a family with a trunk, texts are ordered by date, then id; undated texts come last. A family without a trunk (independent) has a **root**: the oldest dated text (ties take the smaller id), else the text with the most files. The root comes first and has no parent.
-2. **Candidates of a dated text.** Every registry version released **before** its date, plus the dated texts strictly before it, at most the latest `TREE_MAX_EARLIER_MEMBERS` (2,000) of them. The root is always a candidate. An equal timestamp is not "before". `approx` is true when the cap dropped candidates.
-3. **Candidates of an undated text.** Every registry version, plus the latest dated texts (same cap). An undated text is never a candidate, so it never has children.
-4. **Choice.** The same blob scores 1. Otherwise the share of equal values in the two 128-value MinHash signatures (an estimate of the Jaccard similarity) is the score; the highest wins. A text or candidate with no signature scores nothing. When nothing scores, the first candidate is kept with similarity NaN. Candidates are ordered **registry versions by release date** (a tie keeps the lineage, then the version order), then texts by date, so a tie always keeps the earliest node. A copy of a text that a re-host and its original both hold therefore points at the original.
-5. **Copies older than every version.** A text dated before every registry version and before every other text of the family has no candidate. It attaches to the **earliest registry version**. Its parent is then newer than the copy: the copy exists in a repo before the registry released it, and the registry version is the closest registry anchor, not a source.
+2. **Identical to a registry version.** A text whose blob is a registry version's blob attaches to that version (the earliest release of the blob), with similarity 1.0, before any date is compared. Steps 3 to 6 are for every other text.
+3. **Candidates of a dated text.** Every registry version released **before** its date, plus the dated texts strictly before it, at most the latest `TREE_MAX_EARLIER_MEMBERS` (2,000) of them. The root is always a candidate. An equal timestamp is not "before". `approx` is true when the cap dropped candidates.
+4. **Candidates of an undated text.** Every registry version, plus the latest dated texts (same cap). An undated text is never a candidate, so it never has children.
+5. **Choice.** The same blob scores 1. Otherwise the share of equal values in the two 128-value MinHash signatures (an estimate of the Jaccard similarity) is the score; the highest wins. A text or candidate with no signature scores nothing. When nothing scores, the first candidate is kept with similarity NaN. Candidates are ordered **registry versions by release date** (a tie keeps the lineage, then the version order), then texts by date, so a tie always keeps the earliest node. A copy of a text that a re-host and its original both hold therefore points at the original.
+6. **Copies older than every version.** A text that is not a registry text, dated before every registry version and before every other text of the family has no candidate. It attaches to the **earliest registry version**. Its parent is then newer than the copy: the copy exists in a repo before the registry released it, and the registry version is the closest registry anchor, not a source.
 6. **Generation** is the parent's generation plus one; registry versions are 0, a root is 0.
 
 **Why the cap.** A family can hold tens of thousands of texts, and every text against every earlier one is quadratic. The latest 2,000 are the most plausible parents. Only the family that hit the cap is marked `approx`.
@@ -121,6 +124,8 @@ a source family                      an independent family
 
 **Q8.1.** For the wanted texts, `min(first_commit_at)` per `(repo_full_name, path, file_sha)` of the artifacts, as UTC. The wanted texts are registered as a table and joined with a `SEMI JOIN`.
 
+**Q8.2.** The `content` of the wanted blobs (`any_value` per `file_sha`), in blob order, streamed in chunks. The wanted blobs are registered as a table and joined with a `SEMI JOIN`.
+
 ## Tests
 
 `tests/skill_genealogy/test_build_family_trees.py`, hand-made versions and copies, no dataset.
@@ -131,8 +136,10 @@ a source family                      an independent family
 | Undated | Attaches to the nearest node and has no children |
 | Cap | With cap 1 a text sees only the latest earlier text and the registry; `approx` is set |
 | Scorers | Vectorised and simple scorers agree; empty matrix scores nothing |
+| Full-body signature | Keeps lines that 5a would drop as boilerplate; the cache signs each blob once, records empty bodies, and a rerun reads nothing |
 | Same blob, missing signature | Same blob scores 1; a missing signature keeps the earliest node |
 | Re-host | First version points at the source version, generation 0 |
+| Identical to a registry version | Hangs on that version with similarity 1, when first seen before the release or on its release day |
 | Tie between original and re-host | The earlier release wins, for a similar and for an identical text |
 | Older than every version | Attaches to the earliest registry version |
 | Earliest file | Sets repo and date; a tie takes the smaller repo; no file is undated |

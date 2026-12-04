@@ -14,7 +14,7 @@ Run these from the repo root.
 bash scripts/skill_genealogy/dev_mode/11_dataset_copies.sh [--force]
 ```
 
-`find_copies --dev --only copies` in the foreground (about 4 minutes), log in `logs/find_copies_copies_dev_<date>.log`. Needs the dev `registry_signatures.npz` and `lineage_roots.parquet`, and the shared dataset signatures.
+`find_copies --dev --only copies` in the foreground (about 4 minutes), log in `logs/find_copies_copies_dev_<date>.log`. Needs the dev `full_registry_signatures.npz` and `lineage_roots.parquet`, and the shared full-body dataset signatures.
 
 ```bash
 bash scripts/skill_genealogy/full_run/11_dataset_copies.sh [--force]
@@ -34,9 +34,10 @@ Runs `tests/skill_genealogy/test_find_copies.py` and the doctests of `find_copie
 - `skill_language.parquet` (stage 2a, full data folder): `is_english`.
 - `registry_kinds.parquet` (stage 3c, full data folder): every registry (4,806), its `registry_kind` and `confidence`.
 - `registry_history/registry_history_changes.parquet` and `registry_history_texts.parquet` (stage 3): copier `SKILL.md` rows for Pass 2; registry texts for the line check.
-- `lineages.parquet`, `lineage_versions.parquet` (stage 4a), `registry_signatures.npz` (stage 5a) and `lineage_roots.parquet` (stage 5b), dev or full data folder.
-- `dataset_signatures/` (stage 5a, full data folder): one signature and shingle count per English dataset text.
-- `src/data/derived/s2_clusters.parquet` (main pipeline, read only): near-duplicate clusters at 0.60 and 0.80.
+- `lineages.parquet`, `lineage_versions.parquet` (stage 4a), `full_registry_signatures.npz` (stage 5a `--only full-signatures`) and `lineage_roots.parquet` (stage 5b), dev or full data folder.
+- `full_dataset_signatures/` (stage 5a `--only full-signatures`, full data folder): one full-body signature and shingle count per English dataset text.
+
+Stage 5c compares **full-body** signatures, nothing removed. The boilerplate-stripped signatures of stage 5a are not used here: a popular skill's own lines pass the 50-owner bar, so the stripped signature of an edited copy keeps only scraps of the skill.
 
 ## Steps
 
@@ -44,11 +45,9 @@ Runs `tests/skill_genealogy/test_find_copies.py` and the doctests of `find_copie
 
 **Step 11: Exact links (query Q5.5).** A text whose `file_sha` equals a version `blob` is the same bytes (both are git blob ids). Among several such versions the oldest `release_date` wins, then `lineage_id`, then `version_seq`. This is SQL, so a blob held by thousands of versions costs nothing in Python. Exact texts skip steps 12 and 13.
 
-**Steps 12 and 13: Near and contained links (Algorithms A25, A26).** The other texts are looked up in one LSH index of the registry signatures, one dataset part (about 48,000 texts) at a time. See the cards below.
+**Steps 12 and 13: Near and contained candidates (Algorithms A25, A26).** The other texts are looked up in one LSH index of the registry signatures, one dataset part (about 45,000 texts) at a time. Each text keeps up to `NEAR_RETRY_CANDIDATES` (5) ranked candidates of each kind (`try_rank` 1, 2, …). See the cards below.
 
-**Step 14: Cluster links (Algorithm A27, query Q5.6).**
-
-**Step 15: Line-diff check (Algorithm A28, query Q5.7).** Every `near`, `near_contained` and `cluster` link is checked; a link that fails is dropped and stays dropped (the text does not try a later method).
+**Step 15: Line-diff check with retry (Algorithm A28, query Q5.7).** Candidates are checked in rounds: `near` rank 1, 2, … then `near_contained` rank 1, 2, …; each round checks only texts with no passing candidate yet. The first candidate that passes is the link. Every failed candidate goes to `links_dropped` with its `try_rank`. A template-heavy text can score highest against the wrong lineage, so the next candidate gets a chance.
 
 **Step 16: Copier pass (Algorithm A28b, query Q5.8).**
 
@@ -68,18 +67,17 @@ link order for one text (Pass 1, first match wins)
       │ no                                        │
   containment >= 0.80, source >= 20 shingles      │
       ── yes ─> near_contained ───────────────────┤
-      │ no                                        │
-  0.80 cluster with linked texts ── yes ─> cluster┤
       │ no                                        v
-      v                              line check: share of registry lines kept
-  unlinked ──────────────────> Pass 2     >= 0.50 kept │ < 0.50 dropped -> Pass 2
+      v                     line check, up to 5 candidates per kind, near first:
+  unlinked ──────> Pass 2   first with >= 0.50 of registry lines kept wins;
+                            all fail -> Pass 2
 ```
 
 ## Algorithm A25: near links
 
 **Goal.** Find the registry version a dataset text is a light edit of.
 
-**Rule.** A candidate counts when the estimated Jaccard of the two shingle sets (equal MinHash values / 128) is at least `NEAR_COPY_MIN_JACCARD` (0.80). The highest Jaccard wins; ties go to the oldest release date, then `lineage_id`, then `version_seq`. Any version counts, not only the first: a repo often copies a skill as it was when it copied it. There is no date rule, because 88% of dataset texts have no reliable first-commit date; stage 7a dates the copies.
+**Rule.** A candidate counts when the estimated Jaccard of the two shingle sets (equal MinHash values / 128) is at least `NEAR_COPY_MIN_JACCARD` (0.80) and the registry text has at least `REHOST_CONTAINED_MIN_SHINGLES` (20) shingles. Candidates are ranked by highest Jaccard; ties go to the oldest release date, then `lineage_id`, then `version_seq`. Any version counts, not only the first: a repo often copies a skill as it was when it copied it. There is no date rule, because 88% of dataset texts have no reliable first-commit date; stage 7a dates the copies.
 
 **Candidates.** Comparing 1.5 million texts with 816,534 versions pair by pair is far too slow, so the registry signatures go into an LSH index of **64 bands of 2 values**, the layout datasketch's `MinHashLSH` picks for `COPY_SEARCH_LSH_THRESHOLD` (0.1). A text and a version are candidates when one whole band is equal, which happens with probability `1 − (1 − j²)⁶⁴` for Jaccard *j*: 0.93 at 0.2, 0.997 at 0.3, practically 1 from 0.4. Each candidate is then scored with the exact count of equal values. Stage 5b uses 25 bands of 5 values; that is too coarse here, because a contained copy can have a low Jaccard (A26).
 
@@ -89,23 +87,17 @@ link order for one text (Pass 1, first match wins)
 
 **Goal.** Find a dataset text that kept a registry text and added its own sections. Its Jaccard falls, but the registry text is still inside it.
 
-**Rule.** For texts with no near link: containment, the share of the registry text's shingles inside the dataset text, estimated as `jaccard × (registry + copy) / ((1 + jaccard) × registry)` from the two shingle counts, is at least `NEAR_COPY_MIN_CONTAINMENT` (0.80). The registry text must keep at least `REHOST_CONTAINED_MIN_SHINGLES` (20) shingles after boilerplate removal: a smaller rest is often just headings such as `## Instructions`, `## Safety`, which are inside many unrelated skills (see the [stage 5b report](../report/10_registry_rehosts_report.md)), and the line check cannot catch it, because a text with those headings keeps every one of its lines.
+**Rule.** For texts whose near candidates all fail the line check: containment, the share of the registry text's shingles inside the dataset text, estimated as `jaccard × (registry + copy) / ((1 + jaccard) × registry)` from the two shingle counts, is at least `NEAR_COPY_MIN_CONTAINMENT` (0.80). The registry text must have at least `REHOST_CONTAINED_MIN_SHINGLES` (20) shingles: a smaller text is often just headings such as `## Instructions`, `## Safety`, which are inside many unrelated skills (see the [stage 5b report](../report/10_registry_rehosts_report.md)), and the line check cannot catch it, because a text with those headings keeps every one of its lines.
 
 **Weak sources.** A small registry text inside a large copy reaches containment 1.0 from one or two equal values by chance. When a text has a strong candidate (at least `STRONG_MATCH_MIN_VALUES` = 20 equal values), candidates with at most `WEAK_MATCH_MAX_VALUES` = 5 equal values are left out.
 
-**Choice.** Highest containment, then highest Jaccard, then oldest date, `lineage_id`, `version_seq`. Containment is clipped to 1.0, so several versions of one skill often tie at 1.0; the higher Jaccard picks the version that covers more of the copy, for example the later, longer version the copy grew from.
+**Ranking.** Highest containment, then highest Jaccard, then oldest date, `lineage_id`, `version_seq`. Containment is clipped to 1.0, so several versions of one skill often tie at 1.0; the higher Jaccard picks the version that covers more of the copy, for example the later, longer version the copy grew from.
 
 **Worked example** (`test_contained_link_when_the_copy_adds_lines`): a registry text of 40 lines (316 shingles) and a copy with the same 40 lines and 60 new ones (796 shingles). Jaccard about 0.40, containment 1.0: no near link, one `near_contained` link.
 
-## Algorithm A27: cluster links
-
-**Goal.** Link a text that MinHash missed but that the main pipeline's near-duplicate clusters put next to linked texts.
-
-**Rule.** Only `s2_clusters` rows at `CLUSTER_LINK_THRESHOLD` (0.80) are used; the 0.60 clusters group looser neighbours. In each cluster, count the texts linked in steps 11–13 per lineage. An unlinked text of `copy_texts` in the cluster takes the lineage with the most linked texts; ties go to the lineage whose linked version is oldest, then `lineage_id`. The version is that lineage's oldest linked version in the cluster. Jaccard and containment stay null, because the pair was never scored; the line check decides whether the link stays. The votes are counted before the line check, so a link that step 15 later drops still votes.
-
 ## Algorithm A28: line-diff check
 
-MinHash compares sets of 5-word phrases, not lines, and one standard deviation of its estimate is about 0.04 near 0.80. A cluster link is not scored at all. So every non-exact link is compared line by line (PAN text alignment: find candidates, then align):
+MinHash compares sets of 5-word phrases, not lines, and one standard deviation of its estimate is about 0.04 near 0.80. So every non-exact candidate is compared line by line (PAN text alignment: find candidates, then align):
 
 ```text
 similarity_verified = share_of_registry_lines_kept(registry_text, copy_text)
@@ -132,7 +124,6 @@ In dev only the copiers among the dev registries are checked, the same way only 
 
 - **Q5.4** `COPY_TEXTS_SQL`: distinct English `file_sha` of `artifacts`, anti-joined on `repo_full_name` to `registry_repos`.
 - **Q5.5** `EXACT_LINKS_SQL`: `copy_texts` joined to the version table on `file_sha = blob`; `QUALIFY row_number() = 1` over release date, `lineage_id`, `version_seq`.
-- **Q5.6** `CLUSTER_LINKS_SQL`: 0.80 cluster members, votes per cluster and lineage, the winner per cluster, its oldest linked version, applied to unlinked members of `copy_texts`.
 - **Q5.7** `LINE_CHECK_TEXTS_SQL`: one `content` per needed `file_sha`, written to a temporary parquet file.
 - **Q5.8** `COPIER_SEEN_SQL`: copier `SKILL.md` rows (not deletes) grouped per blob and copier, then per blob over the unlinked texts: `min` date, `first(repo ORDER BY date, repo)`, `list(repo ORDER BY repo)`, `bool_and(confidence < 0.5)`.
 - **Q5.9** `COPY_FILES_SQL`: artifacts of the kept texts, anti-joined to `registry_repos`, with `root_lineage`.
@@ -142,11 +133,11 @@ In dev only the copiers among the dev registries are checked, the same way only 
 
 All four in the dev or full data folder.
 
-`text_links.parquet`, one row per linked text: `file_sha`, `lineage_id`, `version_seq`, `link` (`exact`, `near`, `near_contained`, `cluster`), `jaccard`, `containment` (1.0 for exact, null for cluster), `similarity_verified`.
+`text_links.parquet`, one row per linked text: `file_sha`, `lineage_id`, `version_seq`, `link` (`exact`, `near`, `near_contained`), `jaccard`, `containment` (1.0 for exact), `similarity_verified`.
 
 `copy_candidates.parquet`, one row per copy file: `repo`, `path`, `file_sha`, `lineage_id`, `root_lineage`, `version_seq`, `link`, `jaccard`, `containment`, `similarity_verified`, `is_fork`, `same_owner_as_registry`.
 
-`links_dropped.parquet`: `file_sha`, `lineage_id`, `link`, `similarity_verified`, `reason`.
+`links_dropped.parquet`, one row per failed candidate (a text can have several, in the order tried): `file_sha`, `lineage_id`, `link`, `try_rank`, `similarity_verified`, `reason`.
 
 `copier_seen.parquet`, one row per unlinked text a copier holds: `file_sha`, `copier_first_date`, `copier_first_repo`, `copier_repos` (list), `weak_copiers_only`.
 

@@ -61,7 +61,7 @@ See [definitions and reproducible commands](../stages/s3_labeling/evidence.md).
 The following results retain the original exclusive taxonomy for comparison. They
 must not be read as a validated separation of copying, agent use and human authorship.
 
-**Question:** can we tell human-written, agent-assisted and templated skills apart from public repository data, and how reliable is that signal? (See [RESEARCH_QUESTION.md](../../RESEARCH_QUESTION.md).)
+**Question:** can we tell human-written, agent-assisted and templated skills apart from public repository data, and how reliable is that signal? (See [RESEARCH_QUESTION_SKILLSIGNAL.md](../../RESEARCH_QUESTION_SKILLSIGNAL.md).)
 
 **Scope:** the historical rules leave 73% of distinct skills as `insufficient_evidence`.
 That is their coverage under the available data and thresholds, not proof of an

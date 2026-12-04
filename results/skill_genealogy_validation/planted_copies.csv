@@ -1,0 +1,13 @@
+kind,expect_link,planted,linked,link_correct,link_correct_share,link_ci_low,link_ci_high,same_lineage,same_text_other_family,other_family,start_version_correct,start_version_share,held_version_correct,versions_behind_correct,behind_count_consistent,state_correct,mean_abs_behind_error,false_link_share
+exact_newest,True,184,184,177.0,0.962,0.9236,0.9815,176.0,7.0,0.0,177.0,1.0,177.0,177.0,177.0,177.0,0.0,
+exact_old,True,183,183,177.0,0.9672,0.9303,0.9849,177.0,6.0,0.0,177.0,1.0,177.0,177.0,177.0,177.0,0.0,
+renamed_old,True,186,186,175.0,0.9409,0.8972,0.9667,175.0,8.0,3.0,175.0,1.0,175.0,175.0,175.0,175.0,0.0,
+delete10_old,True,186,174,166.0,0.8925,0.8398,0.9293,166.0,5.0,3.0,160.0,0.9639,162.0,162.0,166.0,166.0,0.048,
+delete30_old,True,186,2,2.0,0.0108,0.003,0.0384,2.0,0.0,0.0,2.0,1.0,2.0,2.0,2.0,2.0,0.0,
+delete50_old,True,186,0,0.0,0.0,0.0,0.0202,0.0,0.0,0.0,0.0,,0.0,0.0,0.0,0.0,,
+drop_sections30_old,True,186,22,19.0,0.1022,0.0664,0.154,19.0,1.0,2.0,14.0,0.7368,14.0,14.0,19.0,19.0,0.684,
+add_local30_old,True,186,186,175.0,0.9409,0.8972,0.9667,175.0,8.0,3.0,175.0,1.0,175.0,175.0,175.0,175.0,0.0,
+reorder_old,True,186,149,142.0,0.7634,0.6974,0.8188,142.0,4.0,3.0,142.0,1.0,142.0,142.0,142.0,142.0,0.0,
+delete70_old,False,186,0,,,0.0,0.0202,,,,,,,,,,,0.0
+neg_reworded,False,186,0,,,0.0,0.0202,,,,,,,,,,,0.0
+neg_template_only,False,186,0,,,0.0,0.0202,,,,,,,,,,,0.0

@@ -1,0 +1,4 @@
+lineage,fix_released,fix_version,count,unit,count_measure,fix_commit_subject
+nextlevelbuilder/ui-ux-pro-max-skill::.claude/skills/ui-ux-pro-max,2026-07-10,17,904,repos,other owners' behind copies still have 2+ lines the fix took out,security: harden skill against agent-audit risk patterns (#417)
+obra/superpowers::skills/using-git-worktrees,2026-05-12,8,689,repos,live copies whose current text still has '.config/superpowers/worktrees',fix: remove global worktree path fallback (#1476)
+vercel-labs/agent-browser,,,884,copies,stale or behind live copies holding a version with allowed-tools Bash(npx agent-browser:*),

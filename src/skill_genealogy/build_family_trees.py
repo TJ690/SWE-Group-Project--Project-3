@@ -5,8 +5,8 @@ into a tree. A source family starts with its registry versions (generation 0,
 chained by version, or by ``copied_from_seq`` on a re-host). Every other text
 is a node whose parent is the most similar earlier node (MinHash share of
 equal values on the full body, no boilerplate removed), so its generation is
-its parent's plus one. A family without a registry trunk (none since G39
-dropped the independent kind) would be rooted at its oldest dated text.
+its parent's plus one. A family without a registry trunk (none since the full-body
+rerun dropped the independent kind) would be rooted at its oldest dated text.
 Texts with no known source and copier-only texts are leaves. A parent is the closest earlier
 text, not a proof of who copied whom.
 
@@ -85,7 +85,7 @@ LEAF_KINDS = ("no_source", "copier_seen")
 # A family reports progress every this many members (and the run at most every 30 seconds).
 TICK_MEMBERS = 500
 
-# Query Q8.1, see docs/skill_genealogy/tasks/G18.md
+# Query Q8.1
 # The files of the wanted texts with their dataset first_commit_at, as UTC.
 DATASET_FILES_SQL = """
 SELECT

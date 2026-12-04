@@ -1,0 +1,3 @@
+rule,live_copies,missed_one_pct,repos,median_days_since
+any fix commit,947353,53.0,22584,178
+targeted fix (under 20 skills),947353,15.2,19740,121

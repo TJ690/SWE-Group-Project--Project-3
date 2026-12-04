@@ -1,0 +1,5 @@
+sprint2_label,description,skills,hand_check_same,hand_check_total,note
+Agent-assisted,an AI co-author line in a commit,142667,25,30,
+Likely human,"no AI line, no copy found",60930,6,30,
+Highly templated,same text in many repos,303517,,,not testable: a reader sees one file
+Not enough evidence,,1370867,15,29,

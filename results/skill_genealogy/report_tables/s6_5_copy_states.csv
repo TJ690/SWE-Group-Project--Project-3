@@ -1,0 +1,8 @@
+state,description,files,share_pct
+stale,holds a release over 30 days older than the newest release,698342,63.8
+behind,"holds an older release, at most 30 days older",27790,2.5
+up to date,,221221,20.2
+orphaned,registry removed the skill,60592,5.5
+removed,copy deleted,65975,6.0
+predates the registry,,19584,1.8
+diverged,,709,0.1

@@ -1,0 +1,5 @@
+arrival_group,behind_or_stale,missed_risky,missed_command,missed_network,missed_script_added_or_changed,missed_risky_pct,missed_command_pct,missed_network_pct,missed_script_added_or_changed_pct
+all,726132,270621,168188,141484,146538,37.3,23.2,19.5,20.2
+chosen,55417,27567,18866,12932,17365,49.7,34.0,23.3,31.3
+small_set,74648,33893,20860,14486,20730,45.4,27.9,19.4,27.8
+bundle,596067,209161,128462,114066,108443,35.1,21.6,19.1,18.2

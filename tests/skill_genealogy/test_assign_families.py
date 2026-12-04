@@ -383,7 +383,7 @@ def test_family_kinds():
     ]
     assert families.loc["crawled", "family_kind"] == "copier_seen"
     assert families.loc["crawled", "family_id"] == "copier:crawled"
-    # Near-identical unlinked texts are no family of their own any more (G39).
+    # Near-identical unlinked texts are no family of their own any more.
     assert families.loc["twin_a", ["family_id", "family_kind"]].tolist() == [
         "none:twin_a",
         "no_source",
@@ -402,7 +402,7 @@ def test_family_kinds():
 
 
 def test_downloaded_file_without_a_text_link_is_added_unlinked():
-    """A stage 6 folder whose file stage 5c no longer links is read again (G39)."""
+    """A stage 6 folder whose file stage 5c no longer links is read again."""
     con = connect_duckdb()
     tables = {
         "artifacts": pd.DataFrame(

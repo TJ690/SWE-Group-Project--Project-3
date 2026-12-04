@@ -823,12 +823,60 @@ def classify_copy_state(
 
 
 def _seq_of_blob(
-    blob: str, versions: list[dict], date: pd.Timestamp | None
+    blob: str, versions: list[dict], date: pd.Timestamp | None, text_key: str | None = None
 ) -> tuple[int, pd.Timestamp] | None:
-    """The lineage version a blob is, by date (as A44 rule 1): ``(seq, release_date)``."""
+    """The lineage version a blob is, by date (as A44 rule 1): ``(seq, release_date)``.
+
+    The same blob first; else the same text up to whitespace (``text_key`` is
+    the blob's ``normalized_sha``), as the held version and the versions
+    themselves are decided. A whitespace-only registry commit makes no new
+    version, so its blob is in no version row, and a copier's editor can
+    change line endings or trailing spaces.
+
+    >>> versions = [{"version_seq": 7, "blob": "b7", "normalized_sha": "n7",
+    ...     "release_date": pd.Timestamp("2026-01-21", tz="UTC")}]
+    >>> _seq_of_blob("other", versions, None), _seq_of_blob("other", versions, None, "n7")[0]
+    (None, 7)
+    """
     matches = [version for version in versions if version["blob"] == blob]
+    if not matches and text_key is not None:
+        matches = [version for version in versions if version["normalized_sha"] == text_key]
     chosen = _newest_on_or_before(matches, date)
     return None if chosen is None else (int(chosen["version_seq"]), chosen["release_date"])
+
+
+def history_text_keys(
+    dev: bool,
+    histories: pd.DataFrame,
+    lineage_of: Mapping[tuple[str, str], str],
+    versions_by_lineage: Mapping[str, list[dict]],
+) -> dict[str, str]:
+    """``normalized_sha`` of each history blob that is no version blob of its copy's lineage.
+
+    Only these blobs can match a version by text alone (A48). Texts come from
+    the stage 6 text store, ``HISTORY_TEXT_BATCH`` at a time, and only the key
+    is kept.
+    """
+    exact = {
+        (lineage_id, version["blob"])
+        for lineage_id, versions in versions_by_lineage.items()
+        for version in versions
+    }  # fmt: skip
+    wanted: set[str] = set()
+    for repo, path, blob in zip(histories["repo"], histories["path"], histories["blob"],
+                                strict=True):  # fmt: skip
+        if pd.isna(blob):
+            continue
+        lineage_id = lineage_of.get((repo, path))
+        if lineage_id is not None and (str(lineage_id), str(blob)) not in exact:
+            wanted.add(str(blob))
+    keys: dict[str, str] = {}
+    store = copy_history_dir(dev) / "copied_skill_history_texts.parquet"
+    ordered = sorted(wanted)
+    for start in range(0, len(ordered), settings.HISTORY_TEXT_BATCH):
+        texts = load_stored_texts(store, set(ordered[start : start + settings.HISTORY_TEXT_BATCH]))
+        keys.update((blob, normalized_sha(text)) for blob, text in texts.items())
+    return keys
 
 
 # Algorithm A48, see docs/skill_genealogy/code_flow/16_staleness.md
@@ -836,11 +884,14 @@ def find_sync_events(
     histories: pd.DataFrame,
     lineage_of: Mapping[tuple[str, str], str],
     versions_by_lineage: Mapping[str, list[dict]],
+    text_keys: Mapping[str, str] | None = None,
 ) -> pd.DataFrame:
     """Walk each copy's history and list when it took a registry version.
 
-    A history text that is a version of the copy's own lineage (same blob) is
-    a registry text; other texts are local edits and are skipped. The first
+    A history text that is a version of the copy's own lineage (same blob, or
+    the same text up to whitespace: ``text_keys`` maps a blob to its
+    ``normalized_sha``) is a registry text; other texts are local edits and
+    are skipped. The first
     registry text is a ``copy``; a later higher version is an ``update``
     (``versions_skipped`` = versions between the two), a lower one a
     ``downgrade``. ``lag_days`` = commit date − release date of the version
@@ -861,7 +912,17 @@ def find_sync_events(
     (['copy', 'update', 'downgrade'], [1, 3, 2])
     >>> int(events.loc[1, "versions_skipped"])
     1
+
+    A copy whose text is v3 with one blank line added takes v3 (whitespace only):
+
+    >>> versions["L"][2]["normalized_sha"] = "n3"
+    >>> spaced = history.iloc[[2]].assign(blob="v3 spaced")
+    >>> spaced_events = find_sync_events(spaced, {("r", "SKILL.md"): "L"}, versions,
+    ...     {"v3 spaced": "n3"})
+    >>> spaced_events[["event_kind", "to_seq"]].values.tolist()
+    [['copy', 3]]
     """
+    text_keys = text_keys or {}
     rows = []
     for (repo, path), group in _ordered_history_rows(histories).groupby(
         ["repo", "path"], sort=False
@@ -873,7 +934,7 @@ def find_sync_events(
         current: int | None = None
         for row in group.itertuples(index=False):
             date = _timestamp(row.commit_date)
-            found = _seq_of_blob(str(row.blob), versions, date)
+            found = _seq_of_blob(str(row.blob), versions, date, text_keys.get(str(row.blob)))
             if found is None:
                 continue
             seq, release = found
@@ -1338,7 +1399,8 @@ def build_staleness(
     progress.stage("sync events")
     keys = zip(copies["repo"], copies["path"], strict=True)
     lineage_of = dict(zip(keys, copies["lineage_id"], strict=True))
-    events = find_sync_events(inputs["histories"], lineage_of, versions_by_lineage)
+    text_keys = history_text_keys(dev, inputs["histories"], lineage_of, versions_by_lineage)
+    events = find_sync_events(inputs["histories"], lineage_of, versions_by_lineage, text_keys)
     progress.finish()
     return staleness, events
 

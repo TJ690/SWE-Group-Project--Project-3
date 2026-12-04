@@ -35,6 +35,14 @@ app = [
     "streamlit==1.67.0",
     "pytz==2026.6",
 ]
+security = [
+    "bandit==1.9.4",
+    "cisco-ai-skill-scanner==2.3.2",
+    "detect-secrets==1.5.0",
+    "semgrep==1.187.0",
+    "shellcheck_py==0.11.0.1",
+    "opentelemetry-api==1.37.0",  # semgrep needs 1.37; skill-scanner pulls a newer one
+]
 dev = [
     "pytest==9.1.1",
     "pytest-cov==7.1.0",
@@ -54,6 +62,7 @@ markers = [
     "data: needs the full dataset",
     "network: needs GitHub",
     "slow: long-running",
+    "scanners: needs the optional security scanners (bandit, semgrep, skill-scanner)",
 ]
 addopts = "-m 'not data'"
 

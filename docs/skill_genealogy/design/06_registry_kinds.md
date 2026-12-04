@@ -44,3 +44,4 @@ Two votes. The **date vote**: for every `SKILL.md` text shared with registries o
 - Only registries are compared; a text from a non-registry repo counts as first seen in the earliest registry.
 - 461 copier labels rest on fewer than 20 shared texts.
 - A small crawler of non-registry repos (under 20 shared texts) looks like a source.
+- The 44 `unclear` registries (a tied date vote, no README vote, mostly 2–10 shared texts) are treated as sources from stage 4a on. 7,587 copy files (0.5%) have one of them as their root. If one is really a copier, its copies are credited to it instead of the true original, unless stage 5b traces its first version to an older registry.

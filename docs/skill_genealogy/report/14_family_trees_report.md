@@ -38,11 +38,11 @@ Families with more than one text and a built tree: 104,882.
 
 | | Texts median | Texts p90 | Texts max | Repos median | Repos p90 | Repos max | Depth median | Depth p90 | Depth max |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| source (39,080) | 3 | 14 | 950 | 3 | 13 | 781 | 1 | 2 | 13 |
+| source (39,080) | 3 | 14 | 950 | 3 | 13 | 781 | 1 | 2 | 15 |
 | independent (65,802) | 2 | 4 | 59,851 | 2 | 3 | 140 | 1 | 1 | 8 |
-| all | 2 | | | | | | 1 | 1 | 13 |
+| all | 2 | | | | | | 1 | 1 | 15 |
 
-8,313 families are at least 2 steps deep. The mean generation of a copy is 1.07 in source families and 0.58 in independent ones. Over all copies, 1,085,460 are at generation 0 (leaves and roots), 365,210 at 1, 50,991 at 2 and 13,977 at 3. Generation 4 holds 55,355 copies, 50,231 of them in `cluster:38`.
+7,261 families are at least 2 steps deep. The mean generation of a copy is 1.06 in source families and 0.58 in independent ones. Over all copies, 1,085,460 are at generation 0 (leaves and roots), 371,929 at 1, 48,838 at 2 and 12,491 at 3. Generation 4 holds 53,860 copies, 50,216 of them in `cluster:38`. The deepest family is `SpillwaveSolutions/agent-brain::.codex/skills/gsd-review` (15 steps).
 
 The biggest families:
 
@@ -51,8 +51,8 @@ The biggest families:
 | `cluster:38` | independent | 59,851 | 3 | 4 |
 | `cluster:590` | independent | 3,935 | 4 | 2 |
 | `cluster:580` | independent | 3,897 | 1 | 2 |
-| `anthropics/skills::skills/skill-creator` | source | 950 | 781 | 10 |
-| `anthropics/skills::skills/frontend-design` | source | 808 | 752 | 8 |
+| `anthropics/skills::skills/skill-creator` | source | 950 | 781 | 5 |
+| `anthropics/skills::skills/frontend-design` | source | 808 | 752 | 5 |
 
 The largest independent families are clusters of near-identical texts, mostly inside one to four repos (`cluster:580` is in a single repo). Their depth is a chain of the closest earlier text, not evidence of people copying from each other, and for `cluster:38` it also depends on the 2,000-text cap.
 
@@ -62,12 +62,14 @@ The largest independent families are clusters of near-identical texts, mostly in
 
 | Parent | Text nodes |
 |---|---:|
-| a registry version | 248,744 |
-| another text | 242,230 |
+| a registry version | 255,843 |
+| another text | 235,131 |
 
-242,809 parents (49%) are the same blob (similarity 1.0). The median similarity is 0.99, the 10th percentile 0.57. 1,022 text nodes have a parent but no similarity, because a signature is missing; they keep the earliest candidate.
+264,974 parents (54%) score 1.0: 112,463 are the identical registry text, and the rest have the same 5-word shingles as their parent (the texts differ only in front matter, case, spacing or punctuation). The median similarity is 1.0, the 10th percentile 0.79. Links by score: 432,231 at 0.8 or more, 53,034 from 0.5 to 0.8, 5,701 below 0.5. 8 text nodes have a parent but no similarity, because they have no signature (no body text); they keep the earliest candidate.
 
-9,654 text nodes (all with a registry parent) were first committed before every release of their family. Their parent is the earliest registry version, and so it is newer than they are. Read these links as "same skill as", not "copied from".
+On 150 sampled links of the skill-creator family, the score is within 0.012 of the exact Jaccard similarity of the two shingle sets at the median and within 0.039 at the 90th percentile.
+
+33,703 text nodes have a registry parent that is newer than they are. 30,290 of them are identical to that version and were first committed before its release. 3,413 are other texts first committed before every release of their family, which hang on the earliest version. Read these links as "same skill as", not "copied from".
 
 Dated text nodes: 563,494 of 1,576,434. The 1,012,940 undated ones can have a parent but never a child.
 

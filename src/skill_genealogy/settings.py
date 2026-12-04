@@ -11,6 +11,7 @@ Stages import these names. Nothing here reads the dataset.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from lingua import Language
@@ -115,18 +116,18 @@ NEAR_COPY_MIN_CONTAINMENT = 0.80
 # Jaccard below 0.80, so those pairs are queried at 0.5. A copy that grew
 # much larger than the source can fall below 0.5 and be missed.
 REHOST_CONTAINMENT_LSH_THRESHOLD = 0.5
-# A23 (G13): a near_contained registry link needs the older (source) text to
+# A23 (stage 5b): a near_contained registry link needs the older (source) text to
 # keep at least this many shingles after boilerplate removal. A smaller rest is
 # often only headings ("## Instructions", "## Safety", "## Resources") that
 # unrelated skills share, so it is contained in many texts by chance. Full run
 # 2026-11-09: contained links with a source under 20 shingles kept the skill's
 # folder name in 26-48% of cases, from 20 to 200 shingles in 78-89%. A near
 # link needs similar sizes on both sides and is not limited.
-# A26 (G14) uses the same minimum for a registry text contained in a dataset
+# A26 (stage 5c) uses the same minimum for a registry text contained in a dataset
 # text, for the same reason: the line check cannot catch it, because a copy
 # that has those headings keeps every line of such a registry text.
 REHOST_CONTAINED_MIN_SHINGLES = 20
-# A25/A26 (G14): the LSH band layout that gathers dataset-copy candidates.
+# A25/A26 (stage 5c): the LSH band layout that gathers dataset-copy candidates.
 # datasketch's MinHashLSH picks 64 bands of 2 values for this threshold. A
 # pair with Jaccard j shares a band with probability 1 - (1 - j^2)^64: 0.93 at
 # 0.2, 0.997 at 0.3, 1.0 at 0.4. A registry text of 40 lines inside a copy of
@@ -143,7 +144,7 @@ COPY_SEARCH_LSH_THRESHOLD = 0.1
 WEAK_MATCH_MAX_VALUES = 5
 # A26: a source that agrees on at least this many MinHash values (J >= 0.16).
 STRONG_MATCH_MIN_VALUES = 20
-# A28b (G14): a copier registry with stage 3c confidence below this is weak.
+# A28b (stage 5c): a copier registry with stage 3c confidence below this is weak.
 # A text held only by weak copiers is flagged weak_copiers_only. Same cutoff
 # as the stage 3c review sheet (KIND_REVIEW_BELOW).
 WEAK_COPIER_BELOW = 0.5
@@ -152,7 +153,7 @@ WEAK_COPIER_BELOW = 0.5
 MIN_VERIFIED_LINE_SHARE = 0.50
 # A25, A26, A28: candidates kept per text for each fuzzy kind. When the best
 # one fails the line check, the next is checked; the first that passes wins.
-# A template-heavy text can score highest against the wrong lineage (G39).
+# A template-heavy text can score highest against the wrong lineage.
 NEAR_RETRY_CANDIDATES = 5
 # Stage 7 DuckDB joins. The memory cap keeps the English artifact join from
 # loading file content. The temp cap is the spill folder under data_dir(dev).
@@ -164,7 +165,7 @@ DUCKDB_TEMP_LIMIT = "40GB"
 LANGUAGE_DUCKDB_MEMORY_LIMIT = "8GB"
 LANGUAGE_DUCKDB_THREADS = 2
 # A22: a line shared by this many GitHub owners is template text.
-# G12 keeps 50 unless the top 30 lines are real skill content (see PROGRESS).
+# Kept at 50 unless the top 30 lines are real skill content.
 BOILERPLATE_MIN_OWNERS = 50
 # A22: lines with fewer whitespace-separated words are dropped before the owner
 # count. A two-word heading such as "## usage" is not treated as boilerplate.
@@ -175,8 +176,11 @@ SUBSTANTIVE_BODY_CHANGE_PCT = 5
 SECTION_KEPT_MIN_SHARE = 0.9
 # A47: a behind copy whose time lag exceeds this is stale. Same as rq2.grace_days.
 STALE_AFTER_DAYS = 30
+# A48: copy history texts read at once to match versions up to whitespace.
+# Same size as HISTORY_SIGN_BATCH (about 0.4 GB of text); only the key is kept.
+HISTORY_TEXT_BATCH = 40_000
 
-# Stage 11 (G23): stale cutoffs (days of time lag) of the sensitivity table. The
+# Stage 11: stale cutoffs (days of time lag) of the sensitivity table. The
 # state depends only on saved columns, so these need no stage 10 rerun.
 SUMMARY_STALE_CUTOFFS: tuple[int, ...] = (30, 60, 90, 180)
 # Stage 11: rows of the "largest families" tables, and languages named in the
@@ -231,7 +235,7 @@ PROGRESS_SECONDS = 30
 COPY_HISTORY_MAX_FOLDERS = 20_000
 # Stage 7a (A34c): a copy folder whose arrival commit added at most this many
 # copy folders of its repo was chosen one by one (arrival_group "chosen").
-# Decided with the user after the stage 6 full run (G16 revision 2026-11-10):
+# Decided with the user after the stage 6 full run (2026-11-10):
 # edits after copying fall with batch size (34% of single-folder batches, 25%
 # for 2-4, 19% for 5-19), so 1-4 is the "picked by hand" group.
 ARRIVAL_CHOSEN_MAX = 4
@@ -349,7 +353,7 @@ BLOB_READ_BATCH = 2000
 # (2026-11-07), more than this machine's 16 GB holds as Python strings. 40,000
 # blobs is about 0.4 GB (median text 5 KB, mean 10 KB).
 LINEAGE_TEXT_BATCH = 40_000
-# Stage 9a (G19): copy files compared per batch. Each batch loads the stage 6
+# Stage 9a: copy files compared per batch. Each batch loads the stage 6
 # texts of its histories (about 3 versions per file, median 5 KB) next to the
 # origin texts, so 20,000 files stay well under 1 GB. A file's history is never
 # split, so edits are always read in order.
@@ -358,17 +362,17 @@ COPY_CHANGE_FILE_BATCH = 20_000
 # flags are kept after a chunk; 50,000 scripts (median a few KB) stay well under
 # 1 GB. A memory bound, not a research cutoff.
 SCRIPT_TEXT_BATCH = 50_000
-# Stage 4 (G10 rule 0): registry kinds from stage 3c (registry_kinds.parquet)
+# Stage 4: registry kinds from stage 3c (registry_kinds.parquet)
 # that become lineages. A copier is never a lineage, root or origin, so every
 # later stage, which reads the stage 4 tables, leaves copiers out without a
 # second filter. "unclear" (44 registries, no vote either way) is kept.
 LINEAGE_REGISTRY_KINDS: tuple[str, ...] = ("source", "unclear")
-# Stage 4b (G11): change rows of whole registries read and replayed per batch.
+# Stage 4b: change rows of whole registries read and replayed per batch.
 # The kept English lineages have 4.4M own and former-folder rows (2026-11-08);
 # 400,000 rows is about 0.5 GB in pandas. A registry is never split, so one
 # larger registry (github/gh-aw, 395,000 rows) is a batch of its own.
 PACKAGE_ROW_BATCH = 400_000
-# Stage 4b (G11): a skill whose folder is the repo root (skill_folder ".") would
+# Stage 4b: a skill whose folder is the repo root (skill_folder ".") would
 # make the whole repository its package: 75 root lineages have 1.07M file rows
 # (github/gh-aw alone 395,000). For them only these top-level folders count as
 # package files. They are the optional skill folders of the Agent Skills format
@@ -390,7 +394,7 @@ SKIPPED_FOLDERS: tuple[str, ...] = (
     ".git/",
 )
 # A16: what a script can do. A match is a capability, not a malware verdict.
-# Lists are the stage 9 examples (G04). Patterns are case-sensitive.
+# Lists are the stage 9 examples. Patterns are case-sensitive.
 SCRIPT_RISK_PATTERNS: dict[str, tuple[str, ...]] = {
     "network": (
         r"\bcurl\b",
@@ -462,3 +466,99 @@ def results_dir(dev: bool) -> Path:
     folder = REPO_ROOT / "results" / folder_name
     folder.mkdir(parents=True, exist_ok=True)
     return folder
+
+
+# --------------------------------------------------------------------------- stage 12 security
+# Stage 12 (skill security): scanners run on folder texts written to a temporary
+# folder. Nothing in that folder is ever run. Severity order, most severe first.
+SECURITY_SEVERITIES: tuple[str, ...] = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
+# A skill is "vulnerable" when it has a finding at one of these severities.
+SECURITY_VULNERABLE_SEVERITIES: tuple[str, ...] = ("CRITICAL", "HIGH")
+# Semgrep rules written for skill folders (JS/TS, shell, Python), tracked in git.
+SECURITY_SEMGREP_RULES: Path = (
+    REPO_ROOT / "src" / "skill_genealogy" / "rules" / "skill_security.yml"
+)
+# Local OSV vulnerability database (osv-scanner --offline-vulnerabilities).
+# Filled only by `--download-osv-db`, the one network use of stage 12.
+OSV_DB_DIR: Path = REPO_ROOT / "src" / "data" / "cache" / "osv_db"
+# Files per shellcheck / detect-secrets call.
+SECURITY_FILE_BATCH = 200
+# Longest stored command line (characters) and most command lines kept per skill.
+SECURITY_COMMAND_MAX_CHARS = 200
+SECURITY_COMMANDS_PER_SKILL = 50
+# Allowed-tools entries that give a skill a risky permission. A tool name maps to
+# one permission label; `Bash` without a scope, or with `*`, is `shell_any`.
+SECURITY_TOOL_PERMISSIONS: dict[str, str] = {
+    "Write": "writes_files",
+    "Edit": "writes_files",
+    "MultiEdit": "writes_files",
+    "NotebookEdit": "writes_files",
+    "WebFetch": "network",
+    "WebSearch": "network",
+    "Task": "spawns_agents",
+    "Agent": "spawns_agents",
+}
+# Programs that make a scoped `Bash(<program> ...)` permission risky.
+SECURITY_RISKY_PROGRAMS: tuple[str, ...] = (
+    "rm", "curl", "wget", "sudo", "chmod", "chown", "dd", "ssh", "scp", "nc",
+    "eval", "bash", "sh", "zsh", "python", "python3", "node", "npx", "pip",
+    "pip3", "npm", "docker", "kubectl", "git",
+)  # fmt: skip
+# Shell words that are not external programs.
+SECURITY_SHELL_BUILTINS: frozenset[str] = frozenset(
+    """cd echo export set unset if then else elif fi for while until do done case esac
+    source . true false read exit return local printf test [ [[ ] ]] function alias
+    pwd shift trap wait declare typeset let eval exec type command builtin hash
+    pushd popd dirs time ulimit umask""".split()
+)
+# Network call markers in scripts and shell blocks (label -> regex).
+SECURITY_NETWORK_CALLS: dict[str, str] = {
+    "curl": r"\bcurl\b",
+    "wget": r"\bwget\b",
+    "python_requests": r"\brequests\.(get|post|put|patch|delete|head|request|Session)\b",
+    "python_httpx": r"\bhttpx\.",
+    "python_urllib": r"\burllib(\.request|2)?\b|\burlopen\(",
+    "python_aiohttp": r"\baiohttp\b",
+    "python_http_client": r"\bhttp\.client\b",
+    "socket": r"\bsocket\.(socket|create_connection)\b|\bnet\.(connect|createConnection)\b",
+    "js_fetch": r"\bfetch\(",
+    "js_axios": r"\baxios\b",
+    "js_http": r"\b(require\(['\"]https?['\"]\)|from ['\"]node:https?['\"])",
+    "powershell_web": r"Invoke-(WebRequest|RestMethod)",
+    "git_remote": r"\bgit\s+(clone|fetch|pull|push)\b",
+}
+# Paths that hold credentials or keys (label -> regex).
+SECURITY_SENSITIVE_PATHS: dict[str, str] = {
+    "ssh_keys": r"~/\.ssh|\bid_(rsa|ed25519|ecdsa)\b",
+    "cloud_credentials": r"~/\.aws|~/\.config/gcloud|~/\.azure|~/\.kube/config",
+    "dotenv": r"(^|[\s'\"/])\.env\b",
+    "netrc_npmrc": r"~/\.(netrc|npmrc|pypirc)",
+    "system_passwords": r"/etc/(passwd|shadow)",
+    "browser_or_keychain": r"\bKeychain\b|security\s+find-(generic|internet)-password|Login Data",
+}
+# skill-scanner runs on one core; the folders are split into this many shards,
+# one process each.
+SECURITY_SCANNER_WORKERS = max(1, (os.cpu_count() or 2) - 2)
+# Finding lines that a rule matches by mistake (rule id -> regex on the line).
+# Each entry was found in a hand check of the dev run's CRITICAL findings.
+SECURITY_LINE_FALSE_POSITIVES: dict[str, str] = {
+    # PyTorch `model.eval()` and a method named exec/eval are not eval().
+    "COMMAND_INJECTION_EVAL": r"\.eval\(\s*\)|\bdef\s+(eval|exec)\s*\(",
+    # An import of child_process is not a call; the call line is reported apart.
+    "COMMAND_INJECTION_JS_CHILD_PROCESS": (
+        r"^\s*(import\b[^;]*from\s*['\"](node:)?child_process['\"]"
+        r"|(const|let|var)\b[^;]*require\(\s*['\"](node:)?child_process['\"]\s*\))\s*;?\s*$"
+    ),
+    # `argument-hint: "... --wallet <addr>"` names a CLI argument, not a harvest.
+    "YARA_credential_harvesting_generic": r"^\s*argument-hint\s*:",
+}
+# Memory: skill texts live in a temporary on-disk DuckDB database, never all in
+# Python. Folders are fetched, inventoried and scanned this many at a time.
+SECURITY_SCAN_BATCH_FOLDERS = 5000
+# DuckDB cap for the stage 12 work database; above it DuckDB spills to disk.
+SECURITY_DUCKDB_MEMORY_LIMIT = "2GB"
+SECURITY_DUCKDB_THREADS = 4
+# Threads while texts are read from parquet. The GitSkills files hold one
+# ~470 MB row group each, and every thread decompresses a whole content chunk,
+# so this, not the scope, sets the stage's peak memory.
+SECURITY_TEXT_READ_THREADS = 1

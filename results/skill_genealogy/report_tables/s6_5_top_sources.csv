@@ -1,0 +1,10 @@
+registry,repos,copy_files,behind_or_stale_pct,up_to_date_pct,missed_risky_update_pct
+anthropics/skills,5016,16000,75.7,19.0,41.1
+sickn33/agentic-awesome-skills,2821,293699,94.0,0.8,26.3
+obra/superpowers,2639,16382,89.3,2.0,51.5
+wshobson/agents,1912,18080,83.6,12.8,11.3
+amazingloft999-droid/mattpocock-skills,1883,5405,17.2,63.9,0.0
+vercel-labs/agent-skills,1857,3428,59.1,35.2,19.8
+github/awesome-copilot,1502,23737,24.9,72.7,11.7
+mattpocock/skills,1448,4807,57.5,4.9,0.0
+All present copies,54107,1094213,66.4,20.2,26.6

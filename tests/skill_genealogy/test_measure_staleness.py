@@ -145,7 +145,7 @@ def test_held_version_returned_text_takes_newest_release():
     assert choose_held_version(copy, versions)[0] == 4
 
 
-# A45 and A47 on the timeline (card tests)
+# A45 and A47 on the timeline
 
 
 def test_copy_holding_v1_is_stale():

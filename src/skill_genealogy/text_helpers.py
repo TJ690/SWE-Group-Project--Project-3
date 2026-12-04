@@ -197,7 +197,7 @@ def body_lines(text: str) -> list[str]:
 def remove_boilerplate_lines(lines: list[str], boilerplate: set[str]) -> list[str]:
     """Drop lines whose stripped lowercase text is in the boilerplate set.
 
-    The set is built later (G13) from lines shared by many owners. Matching
+    The set is built later (stage 5a) from lines shared by many owners. Matching
     uses ``line.strip().lower()``, so entries in ``boilerplate`` are lowercase.
     The kept lines stay in their original spelling.
 
@@ -602,7 +602,7 @@ def is_english(text: str) -> bool:
 
     ``unknown`` counts as English. That covers a text with fewer than 20
     letters and a text whose top language is below the confidence cutoff.
-    G07 reports how many texts this includes. Other codes are False.
+    The stage 2a log reports how many texts this includes. Other codes are False.
 
     Example:
     >>> is_english("ok")

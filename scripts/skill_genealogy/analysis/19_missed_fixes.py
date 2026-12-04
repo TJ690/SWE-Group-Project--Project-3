@@ -41,10 +41,12 @@ def show(con, title: str, sql: str) -> None:
     print(con.execute(sql).df().to_string(index=False))
 
 
-def main() -> None:
-    con = duckdb.connect()
-    con.execute("SET memory_limit = '6GB'; SET threads = 8")
+def prepare(con) -> None:
+    """Create the temp tables ``commits``, ``rel`` and ``p`` (Q10.5-Q10.7).
 
+    Also used by 26_report_tables.py, so the report's missed-fix table and this
+    script count the same copies.
+    """
     # Q10.5: one subject per registry commit, and how many skill folders the commit touched.
     con.execute(f"""
         CREATE TEMP TABLE commits AS
@@ -72,6 +74,12 @@ def main() -> None:
                   AND r.version_seq > s.held_seq AND r.version_seq <= s.latest_seq) AS first_missed_small_fix
         FROM {t("copy_staleness")} s JOIN {t("copy_files")} cf USING (repo, path)
         WHERE cf.presence = 'present' AND s.copy_state IN ('up_to_date', 'behind', 'stale')""")
+
+
+def main() -> None:
+    con = duckdb.connect()
+    con.execute("SET memory_limit = '6GB'; SET threads = 8")
+    prepare(con)
 
     show(
         con,

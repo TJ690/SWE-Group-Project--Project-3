@@ -1,0 +1,6 @@
+link,description,files,share_pct
+exact,,1121631,77.7
+near,MinHash Jaccard >= 0.80,241225,16.7
+history_exact,proved by the copy's history,42560,2.9
+near_contained,,37884,2.6
+history_near,,224,0.02

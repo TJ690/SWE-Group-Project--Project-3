@@ -18,4 +18,4 @@ Follow the run rules and guardrails in `AGENTS.md`. The user gives a mode (`dev`
 - After a rebuild, steps 5b–5d (`skillsig-features`) and everything in `skillsig-label` read the new clusters and should be rerun with `force`. Tell the user.
 - Settings (shingle size, permutations, bands, Jaccard 0.8) are in `config/default.yaml`.
 
-Details: `docs/PIPELINE_RUNBOOK.md` step 5a; design note: `docs/stages/s2_features/dedup.md`.
+Details: `docs/PIPELINE_RUNBOOK_SKILLSIGNAL.md` step 5a; design note: `docs/stages/s2_features/dedup.md`.

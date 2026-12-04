@@ -4,8 +4,8 @@ What: reads the stage 7-10 tables and writes one small CSV per question:
 where copied texts come from and how they arrived (RQ1), what copiers change
 in the text and the folder (RQ2), how far copies are behind their registry and
 whether they update (RQ3), and what the study covers (scope). Every table that
-counts copies has an ``all`` row and one row per ``arrival_group`` (G16 rule
-7c), so a bundle effect is not read as a finding about chosen copies. Counts
+counts copies has an ``all`` row and one row per ``arrival_group``, so a bundle
+effect is not read as a finding about chosen copies. Counts
 and shares (three decimals); a row never names a person.
 
 Inputs (dev or full data folder): ``copy_files``, ``families``,
@@ -133,7 +133,7 @@ def open_views(paths: dict[str, Path]) -> duckdb.DuckDBPyConnection:
     could not clone (the 3 crawler mirrors, errors), are left out. So each
     view in ``PER_COPY_INPUTS`` keeps present copies only, and the unfiltered
     table is ``<name>_all``. A ``copy_files`` without ``presence`` (built
-    before G39) keeps every copy.
+    before the full-body rerun) keeps every copy.
     """
     con = connect_duckdb()
     for name, path in paths.items():

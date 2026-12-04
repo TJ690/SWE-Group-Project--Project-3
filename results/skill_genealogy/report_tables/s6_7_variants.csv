@@ -1,0 +1,7 @@
+variant,copy_files,stale_pct,up_to_date_pct
+Present copies (default),1094213,63.8,20.2
+Without lineages of sickn33/agentic-awesome-skills,795193,52.9,27.4
+Without same-owner copies,1080741,64.4,19.8
+Without copies in majiayu000/* repos,1094186,63.8,20.2
+Without copies dated before their release,996111,66.4,19.8
+"All copy files, including deleted ones",1443524,56.9,28.0

@@ -1,0 +1,5 @@
+stale_cutoff_days,stale_share_pct
+30,63.8
+60,61.4
+90,57.3
+180,39.4

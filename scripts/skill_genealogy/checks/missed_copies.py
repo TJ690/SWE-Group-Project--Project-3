@@ -1,4 +1,4 @@
-"""Acceptance check for G39: how many unlinked texts are still copies of a registry skill.
+"""Missed copies check: how many unlinked texts are still copies of a registry skill.
 
 Draws a random sample of English texts that stage 7a left without a source
 (``no_source`` and ``copier_seen``, registry-only texts left out), looks each
@@ -9,8 +9,8 @@ of the registry version's body lines kept at least ``MIN_VERIFIED_LINE_SHARE``).
 A text that passes is a copy stage 5c should have linked. Read-only: writes
 only ``--out``.
 
-Before G39 (stripped signatures, no retry) 1.6% of a 30,000 sample passed.
-The G39 target is below 0.2%.
+Before the full-body rerun (stripped signatures, no retry) 1.6% of a 30,000
+sample passed. The target after it is below 0.2%.
 
 Run (no network, about 2 minutes):
     python scripts/skill_genealogy/checks/missed_copies.py --sample 30000 --seed 11
@@ -100,7 +100,8 @@ def main() -> None:
     fam = pd.read_parquet(
         data / "families.parquet", columns=["file_sha", "family_kind", "registry_self"]
     )
-    # independent and singleton are the kinds before G39; together they are no_source.
+    # independent and singleton are the kinds before the full-body rerun;
+    # together they are no_source.
     kinds = ["no_source", "copier_seen", "independent", "singleton"]
     unlinked = fam.loc[fam["family_kind"].isin(kinds) & ~fam["registry_self"]]
     log("unlinked texts", len(unlinked), unlinked["family_kind"].value_counts().to_dict())

@@ -1,6 +1,9 @@
 .DS_Store
 .venv/
 .ipynb_checkpoints/
+.vscode/
+.claude/
+.cursor/
 
 # Raw GitSkills dataset downloaded from Hugging Face (about 13 GB). Never commit.
 src/data/gitskills_data/
@@ -42,3 +45,11 @@ src/data/skill_genealogy_dev
 backup/
 *.egg-info/
 .pytest_cache/
+
+*.csv
+# Keep the genealogy summary tables and validation sheets: the report and figures read them.
+!results/skill_genealogy/*.csv
+!results/skill_genealogy_validation/*.csv
+results/skill_genealogy/*.csv
+# Keep the CSV behind each table in report/sprint3_report.md.
+!results/skill_genealogy/report_tables/*.csv

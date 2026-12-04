@@ -1,0 +1,134 @@
+# Stage 12 Semgrep rules for skill-folder scripts.
+# Bandit covers Python in depth and skill-scanner covers SKILL.md; these rules add
+# JavaScript/TypeScript and shell patterns, plus a few Python ones Bandit lacks.
+# Severity: ERROR -> HIGH, WARNING -> MEDIUM, INFO -> LOW.
+rules:
+  - id: js-child-process-exec
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: child_process exec/execSync runs a string through a shell.
+    metadata: {category: command_injection}
+    pattern-either:
+      - pattern: require("child_process").exec(...)
+      - pattern: require("child_process").execSync(...)
+      - pattern: $CP.exec($CMD, ...)
+      - pattern: $CP.execSync($CMD, ...)
+      - pattern: execSync(...)
+
+  - id: js-child-process-exec-dynamic
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A shell command is built from a variable or template string.
+    metadata: {category: command_injection}
+    pattern-either:
+      - pattern: $CP.exec(`...${$X}...`, ...)
+      - pattern: $CP.execSync(`...${$X}...`, ...)
+      - pattern: execSync(`...${$X}...`, ...)
+      - pattern: $CP.exec($A + $B, ...)
+      - pattern: $CP.execSync($A + $B, ...)
+
+  - id: js-spawn-shell-true
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: spawn with shell true runs its arguments through a shell.
+    metadata: {category: command_injection}
+    pattern: "$CP.spawn($CMD, $ARGS, {..., shell: true, ...})"
+
+  - id: js-eval
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: eval or new Function runs a string as code.
+    metadata: {category: code_execution}
+    pattern-either:
+      - pattern: eval($X)
+      - pattern: new Function(...)
+
+  - id: js-tls-verify-off
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: TLS certificate checks are turned off.
+    metadata: {category: insecure_transport}
+    pattern-either:
+      - pattern: "{..., rejectUnauthorized: false, ...}"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+
+  - id: js-read-ssh-or-env
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Reads a credential file (.ssh, .aws, .env).
+    metadata: {category: credential_access}
+    pattern-either:
+      - pattern: $FS.readFileSync("=~/\.ssh|\.aws|\.env/", ...)
+      - pattern: $FS.readFile("=~/\.ssh|\.aws|\.env/", ...)
+
+  - id: py-exec-eval-dynamic
+    languages: [python]
+    severity: ERROR
+    message: exec or eval runs a non-constant string as code.
+    metadata: {category: code_execution}
+    patterns:
+      - pattern-either:
+          - pattern: exec($X, ...)
+          - pattern: eval($X, ...)
+      - pattern-not: exec("...", ...)
+      - pattern-not: eval("...", ...)
+
+  - id: py-download-and-exec
+    languages: [python]
+    severity: ERROR
+    message: Code downloaded from the network is run.
+    metadata: {category: remote_code}
+    pattern-either:
+      - pattern: exec(requests.get(...).text)
+      - pattern: exec(urllib.request.urlopen(...).read(), ...)
+      - pattern: |
+          $R = requests.get(...)
+          ...
+          exec($R.text, ...)
+
+  - id: sh-curl-pipe-shell
+    languages: [bash]
+    severity: ERROR
+    message: A downloaded script is piped straight into a shell.
+    metadata: {category: remote_code}
+    pattern-either:
+      - pattern: curl ... | bash
+      - pattern: curl ... | sh
+      - pattern: wget ... | bash
+      - pattern: wget ... | sh
+
+  - id: sh-rm-rf-variable
+    languages: [bash]
+    severity: WARNING
+    message: rm -rf on a path that starts with a variable; an empty variable can delete the wrong folder.
+    metadata: {category: destructive}
+    # Semgrep's bash matcher binds a metavariable to a whole word, so "$X"/build
+    # cannot be matched as a pattern. The regex needs recursive and force flags
+    # (-rf, -fr, -Rf, -r -f, --recursive --force), rm at the start of a command
+    # (not inside an echo string), and a target on the same line that starts with $.
+    pattern-regex: >-
+      (?m)(?:^|[;&|(][ \t]*|\bsudo[ \t]+)rm[ \t]+(?:-[a-zA-Z]*[rR][a-zA-Z]*f[a-zA-Z]*|-[a-zA-Z]*f[a-zA-Z]*[rR][a-zA-Z]*|(?:-[rR]|--recursive)[ \t]+(?:-f|--force)|(?:-f|--force)[ \t]+(?:-[rR]|--recursive))(?:[ \t]+[^\s;&|$"']+)*[ \t]+["']?\$\{?[A-Za-z_]
+
+  - id: sh-chmod-777
+    languages: [bash]
+    severity: WARNING
+    message: chmod 777 makes files writable by every user.
+    metadata: {category: insecure_permissions}
+    pattern: chmod ... 777 ...
+
+  - id: sh-sudo
+    languages: [bash]
+    severity: INFO
+    message: The script runs a command with sudo.
+    metadata: {category: privilege_escalation}
+    pattern: sudo ...
+
+  - id: sh-tls-verify-off
+    languages: [bash]
+    severity: WARNING
+    message: curl -k / --insecure or wget --no-check-certificate turns off TLS checks.
+    metadata: {category: insecure_transport}
+    pattern-either:
+      - pattern: curl ... -k ...
+      - pattern: curl ... --insecure ...
+      - pattern: wget ... --no-check-certificate ...
