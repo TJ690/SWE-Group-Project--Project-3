@@ -2015,7 +2015,7 @@ def run_versions(dev: bool, force: bool) -> None:
     print_version_summary(versions, inputs["versions"], time.perf_counter() - started)
 
 
-# Stage 9c: copy folder changes and risky scripts (card G21)
+# Stage 9c: copy folder changes and risky scripts
 
 # One output row per file that differs between a copy version's folder and a
 # target folder. Files that are the same (same path, sha and mode) are not

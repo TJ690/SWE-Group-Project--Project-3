@@ -495,7 +495,7 @@ def test_version_bump_is_front_matter_only_with_the_changed_key(tmp_path: Path) 
     assert bool(changes.loc[0, "name_changed"]) is False
 
 
-# Stage 4b (card G11): package versions and folder manifests
+# Stage 4b: package versions and folder manifests
 
 
 def _file(path: str, commit: str, day: int, status: str = "A", **overrides: object) -> dict:

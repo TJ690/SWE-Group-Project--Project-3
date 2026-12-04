@@ -2,7 +2,11 @@
 
 Run commands from the repository root with Python 3.13. Run the stages in order; each reads the tables of the stages before it. The design of each stage is in [docs/skill_genealogy/design](docs/skill_genealogy/design/README.md), how its code runs is in [code_flow](docs/skill_genealogy/code_flow/), and the numbers of the full run are in [report](docs/skill_genealogy/report/).
 
+**Setup.** Create the environment once (the [README](README.md) has the full setup), then activate it:
+
 ```bash
+python3.13 -m venv .venv
+.venv/bin/pip install -e ".[data,notebook,dev]"
 source .venv/bin/activate
 ```
 
@@ -15,7 +19,7 @@ The genealogy package is `src/skill_genealogy/`. It is separate from the `skills
 | `--dev` | Use the fixed 30-registry sample (`dev_registries.parquet`) and write to `src/data/skill_genealogy_dev/`. A smoke test; its numbers are not evidence. |
 | `--force` | Rebuild even if the output exists. Use it after editing code. |
 
-Full outputs go to `src/data/skill_genealogy/`. Dev and full outputs never share a folder.
+Full outputs go to `src/data/skill_genealogy/`. Dev and full outputs use different folders, with one exception: the text signatures stage keeps `boilerplate_lines.parquet`, `dataset_signatures/` and `full_dataset_signatures/` in the full folder for both modes, because they do not depend on the registries. `--force` on that stage, in either mode, deletes and rebuilds them.
 
 Every stage has three scripts in `scripts/skill_genealogy/`, numbered like the design pages:
 
@@ -152,14 +156,17 @@ python -m skill_genealogy.build_registry_lineages --packages-only --force
 ## Text signatures: find boilerplate lines and sign every text
 
 ```bash
-python -m skill_genealogy.find_copies --only signatures
+python -m skill_genealogy.find_copies --only signatures        # boilerplate lines removed
+python -m skill_genealogy.find_copies --only full-signatures   # full body
 ```
 
 **Input:** [`skill_language.parquet`](#language-labels); [`lineage_versions.parquet`](#registry-lineages); [`registry_history_texts.parquet`](#registry-history).
 
-**Output:** `boilerplate_lines.parquet`; `dataset_signatures/part_*.npz`; `registry_signatures.npz`.
+**Output:** `boilerplate_lines.parquet`; `dataset_signatures/part_*.npz`; `registry_signatures.npz`; `full_dataset_signatures/part_*.npz`; `full_registry_signatures.npz`.
 
-**Time:** about 17 minutes for boilerplate and registry signatures, plus about 80 minutes to sign the dataset the first time. [Design](docs/skill_genealogy/design/09_boilerplate_signatures.md) · [Report](docs/skill_genealogy/report/09_boilerplate_signatures_report.md).
+Registry re-hosts, dataset copies and copy families read the full-body signatures; family trees read the stripped ones.
+
+**Time:** about 17 minutes for boilerplate and registry signatures, plus about 80 minutes to sign the dataset the first time; about 60 minutes for the full-body signatures. [Design](docs/skill_genealogy/design/09_boilerplate_signatures.md) · [Report](docs/skill_genealogy/report/09_boilerplate_signatures_report.md).
 
 <a id="registry-rehosts"></a>
 
@@ -169,7 +176,7 @@ python -m skill_genealogy.find_copies --only signatures
 python -m skill_genealogy.find_copies --only rehost
 ```
 
-**Input:** [`registry_signatures.npz`](#text-signatures); [`lineages.parquet`, `lineage_versions.parquet`](#registry-lineages); [`registry_kinds.parquet`](#registry-kinds); [`repo_roles.parquet`](#registry-selection).
+**Input:** [`full_registry_signatures.npz`](#text-signatures); [`lineages.parquet`, `lineage_versions.parquet`](#registry-lineages); [`registry_kinds.parquet`](#registry-kinds); [`repo_roles.parquet`](#registry-selection).
 
 **Output:** `lineage_roots.parquet`; `registry_hubs.parquet`; `repo_roles_final.parquet`.
 
@@ -183,7 +190,7 @@ python -m skill_genealogy.find_copies --only rehost
 python -m skill_genealogy.find_copies --only copies
 ```
 
-**Input:** [`dataset_signatures/`, `registry_signatures.npz`](#text-signatures); [`lineage_roots.parquet`](#registry-rehosts); [registry lineage tables](#registry-lineages); [`registry_kinds.parquet`](#registry-kinds); [`skill_language.parquet`](#language-labels); `src/data/derived/s2_clusters.parquet` ([near-duplicate clusters](docs/PIPELINE_RUNBOOK.md)).
+**Input:** [`full_dataset_signatures/`, `full_registry_signatures.npz`](#text-signatures); [`lineage_roots.parquet`](#registry-rehosts); [registry lineage tables](#registry-lineages); [`registry_kinds.parquet`](#registry-kinds); [`skill_language.parquet`](#language-labels); `src/data/derived/s2_clusters.parquet` ([near-duplicate clusters](docs/PIPELINE_RUNBOOK.md)).
 
 **Output:** `text_links.parquet`; `copy_candidates.parquet`; `links_dropped.parquet`; `copier_seen.parquet`.
 
@@ -211,7 +218,7 @@ python -m skill_genealogy.download_copied_skill_history --yes    # --retry-faile
 python -m skill_genealogy.assign_families --force
 ```
 
-**Input:** [`copy_candidates.parquet`, `text_links.parquet`, `copier_seen.parquet`](#dataset-copies); [`copied_skill_history/`](#copied-skill-history); [`lineage_roots.parquet`, `repo_roles_final.parquet`](#registry-rehosts); [signatures and boilerplate lines](#text-signatures); [registry lineage tables](#registry-lineages); [`registry_kinds.parquet`](#registry-kinds); [`skill_language.parquet`](#language-labels); `src/data/derived/s2_clusters.parquet`.
+**Input:** [`copy_candidates.parquet`, `text_links.parquet`, `copier_seen.parquet`](#dataset-copies); [`copied_skill_history/`](#copied-skill-history); [`lineage_roots.parquet`, `repo_roles_final.parquet`](#registry-rehosts); [`full_dataset_signatures/`, `full_registry_signatures.npz`](#text-signatures); [registry lineage tables](#registry-lineages); [`registry_kinds.parquet`](#registry-kinds); [`skill_language.parquet`](#language-labels); `src/data/derived/s2_clusters.parquet`.
 
 **Output:** `copy_files.parquet`; `families.parquet`; `copier_seen_files.parquet`; `history_link_counts.parquet`; `proven_pairs.parquet`; `link_method_recall.parquet`.
 
@@ -225,7 +232,7 @@ python -m skill_genealogy.assign_families --force
 python -m skill_genealogy.build_family_trees --force     # --skip-families-over N
 ```
 
-**Input:** [`copy_files.parquet`, `families.parquet`](#copy-families); [`lineage_roots.parquet`](#registry-rehosts); [`lineage_versions.parquet`](#registry-lineages); [signatures](#text-signatures).
+**Input:** [`copy_files.parquet`, `families.parquet`](#copy-families); [`lineage_roots.parquet`](#registry-rehosts); [`lineage_versions.parquet`](#registry-lineages); [`dataset_signatures/`, `registry_signatures.npz`](#text-signatures).
 
 **Output:** `family_tree.parquet`; `family_summary.parquet`.
 
@@ -246,7 +253,7 @@ python -m skill_genealogy.measure_copy_changes --only folders        # folder co
 
 **Output:** copy against origin `copy_changes.parquet`, `copy_history_edits.parquet`, `change_profile.parquet`; version scores `copy_version_similarity.parquet`; folder comparison `copy_folder_changes.parquet`, `copy_version_folder_summary.parquet`.
 
-**Time:** about 2 hours (version scores 65 minutes, folder comparison 35 minutes). [Design](docs/skill_genealogy/design/15_copy_changes.md) · [Code flow](docs/skill_genealogy/code_flow/15_copy_changes.md).
+**Time:** about 2 hours (version scores 65 minutes, folder comparison 35 minutes). [Design](docs/skill_genealogy/design/15_copy_changes.md) · [Code flow](docs/skill_genealogy/code_flow/15_copy_changes.md) · [Report](docs/skill_genealogy/report/15_copy_changes_report.md).
 
 <a id="staleness"></a>
 
@@ -260,15 +267,82 @@ python -m skill_genealogy.measure_staleness --force       # --stale-days N (defa
 
 **Output:** `copy_staleness.parquet`; `sync_events.parquet`. The cutoff is stored in every row (`stale_after_days`).
 
-**Time:** about 70 minutes. [Design](docs/skill_genealogy/design/16_staleness.md) · [Code flow](docs/skill_genealogy/code_flow/16_staleness.md).
+**Time:** about 70 minutes. [Design](docs/skill_genealogy/design/16_staleness.md) · [Code flow](docs/skill_genealogy/code_flow/16_staleness.md) · [Report](docs/skill_genealogy/report/16_staleness_report.md).
+
+<a id="skill-security"></a>
+
+## Skill security: scan skill folders and list what each skill can do
+
+```bash
+python -m skill_genealogy.scan_skill_security --force     # --download-osv-db once (network: public OSV database only)
+```
+
+**Needs:** `bandit`, `detect-secrets`, `shellcheck-py`, `semgrep`, `cisco-ai-skill-scanner` in `.venv`, and `osv-scanner` (Homebrew). See the [code flow](docs/skill_genealogy/code_flow/18_skill_security.md#tools-to-install). A missing scanner is skipped with a note.
+
+**Input:** [registry lineage tables](#registry-lineages); [package version tables](#package-versions); [`copy_files.parquet`](#copy-families); [`registry_history_texts.parquet`](#registry-history); `src/data/gitskills_data/data/{artifacts,artifact_siblings}/*.parquet`.
+
+**Output:** `skill_security.parquet`; `skill_security_findings.parquet`; `skill_security_files.parquet`; `results/skill_genealogy[_dev]/security_*.csv`.
+
+**Time:** several hours on full data; distinct folders, not copies, set the run time. Run with `full_run/18_skill_security.sh`. Skill texts are only read, never run, and never leave the machine. [Design](docs/skill_genealogy/design/18_skill_security.md) · [Code flow](docs/skill_genealogy/code_flow/18_skill_security.md) · [Report](docs/skill_genealogy/report/18_skill_security_report.md).
+
+<a id="summary-tables"></a>
+
+## Summary tables: one table per RQ, with sensitivity splits
+
+```bash
+python -m skill_genealogy.summarize_results --force
+```
+
+**Input:** the outputs of every stage above, from [copy families](#copy-families) to [staleness](#staleness).
+
+**Output:** `results/skill_genealogy[_dev]/{rq1,rq2,rq3,scope,sensitivity}_*.csv`. RQ1 tables count every copy file; RQ2 and RQ3 tables count copies still online with their own history (`presence = 'present'`).
+
+**Time:** a few seconds. [Design](docs/skill_genealogy/design/17_summary_tables.md) · [Code flow](docs/skill_genealogy/code_flow/17_summary_tables.md) · [Report](docs/skill_genealogy/report/17_summary_tables_report.md).
+
+## Analysis, validation and figures (read-only scripts)
+
+These scripts read the stage tables and change nothing in them.
+
+| Script | Prints or writes |
+|---|---|
+| `scripts/skill_genealogy/checks/planted_copies.py --registries 100 --per-registry 2 --seed 7` | `results/skill_genealogy_validation/planted_copies.csv`: planted copies through the real stage code (5–10 minutes) |
+| `scripts/skill_genealogy/checks/missed_copies.py` (defaults `--sample 30000 --seed 11`) | `logs/missed_copies.parquet`: copies a looser search finds among texts with no source (about 2 minutes) |
+| `scripts/skill_genealogy/analysis/15_copy_changes_checks.py`, `15_copy_versions_checks.py`, `15_copy_folders_checks.py` | Consistency checks of the copy changes stage; each prints the rows that break a rule (0 is a pass). `--dev` for the dev outputs |
+| `scripts/skill_genealogy/analysis/16_staleness_checks.py` | The same consistency checks for the staleness stage (`--dev` too) |
+| `scripts/skill_genealogy/analysis/16_why_stale.py` | The cutoff table and "why copies go stale" tables of the [staleness design](docs/skill_genealogy/design/16_staleness.md) |
+| `scripts/skill_genealogy/analysis/18_presentation_numbers.py`, `19`–`24` | Numbers quoted in the report and deck that no summary table holds (missed fixes, source credit, unchecked updates) |
+| `scripts/skill_genealogy/analysis/25_error_analysis_sample.py` | `results/skill_genealogy/error_analysis_sheet.csv`; see [error analysis](docs/skill_genealogy/ERROR_ANALYSIS.md) |
+| `scripts/skill_genealogy/analysis/26_report_tables.py` | `results/skill_genealogy/report_tables/*.csv`: the data behind each table in the Sprint 3 report (needs the planted and missed copies checks first) |
+| `python -m scripts.skill_genealogy.report_figures.<module> --out <folder>` | The figures in `figures/skill_genealogy_presentation/`. The two pipeline diagrams (`pipeline.png`, `pipeline_detailed.png`) are kept as images; no code draws them |
+
+The analysis scripts are run with `.venv/bin/python <script>` from the repository root; the figure modules with `python -m` as shown.
+
+### Rebuilding the Sprint 3 report's numbers
+
+Start from the saved downloads. Do not rerun the four network stages (registry tree check, registry history, registry READMEs, copied-skill history): a new download changes the snapshot and every number after it. Run the stages from [registry kinds](#registry-kinds) to [summary tables](#summary-tables) in order, skipping copied-skill history; the order and times are in [reproduce.md](docs/skill_genealogy/reproduce.md). The [skill security](#skill-security) scan is optional: no report table reads it. Then run:
+
+1. [Summary tables](#summary-tables): `python -m skill_genealogy.summarize_results --force`.
+2. The two checks: `planted_copies.py` and `missed_copies.py`, with the arguments in the table.
+3. `scripts/skill_genealogy/analysis/26_report_tables.py`, about 10 minutes. It also reads two Sprint 2 outputs of the [skillsig pipeline](docs/PIPELINE_RUNBOOK.md): `results/base_before_fullbody/comparison/labels_v21_counts.csv` and `results/s4_spot_precision.csv`.
+4. The figure modules, with `--out figures/skill_genealogy_presentation`.
+
+## Skill Lineage Explorer (app)
+
+A Streamlit app over the genealogy tables: trace a copy back, follow a registry skill forward, see what a copy changed, and scan a repository. It reads only the tables on disk and downloads only a repository a user submits to the scan.
+
+```bash
+.venv/bin/pip install -e ".[app]"
+cd lineage_explorer && ../.venv/bin/streamlit run app.py
+```
+
+Then open http://localhost:8501. See [lineage_explorer/README.md](lineage_explorer/README.md).
 
 ## Not built yet
 
-| Module | Card | Does |
-|---|---|---|
-| `summarize_results` | G23 | Summary tables for RQ1–RQ3 |
-| `export_tree_viewer`, `export_staleness_viewer` | G24, G25, G32, G34 | Tree and staleness viewers |
-| `repo_report` | G26 | Terminal report for one repository |
+| Module | Does |
+|---|---|
+| `export_tree_viewer`, `export_staleness_viewer` | Tree and staleness viewers |
+| `repo_report` | Terminal report for one repository |
 
 ## Checking outputs
 

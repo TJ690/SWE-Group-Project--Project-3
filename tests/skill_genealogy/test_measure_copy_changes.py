@@ -385,7 +385,7 @@ def test_progress_prints_batches_and_writes_the_file(tmp_path, capsys):
 
 
 def _registry_versions() -> pd.DataFrame:
-    """Registry v1 10 Jan, v2 1 Mar, v3 15 May (the card's worked example)."""
+    """Registry v1 10 Jan, v2 1 Mar, v3 15 May (the worked example)."""
     return pd.DataFrame(
         {
             "lineage_id": ["L"] * 3,

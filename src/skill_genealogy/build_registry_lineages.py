@@ -6,7 +6,7 @@ A copy inside a registry starts its own lineage and names its source
 (``copied_from``). A skill whose folder was deleted is marked removed. A lineage
 whose newest text is not English is dropped.
 
-Copiers are left out here, once (card G10 rule 0). Only registries whose stage 3c
+Copiers are left out here, once. Only registries whose stage 3c
 ``registry_kind`` is in ``LINEAGE_REGISTRY_KINDS`` (``source``, ``unclear``)
 become lineages. Every later stage reads these tables, so none filters again.
 
@@ -24,7 +24,7 @@ DuckDB (with ``HISTORY_DUCKDB_MEMORY_LIMIT``), only ``SKILL.md`` rows of kept
 registries reach pandas, and texts are read about ``LINEAGE_TEXT_BATCH`` blobs at
 a time, one batch of whole lineages after another (steps 3, 5 and 6).
 
-Stage 4b (card G11, steps 8-10) runs in the same command: a package is the
+Stage 4b (steps 8-10) runs in the same command: a package is the
 skill folder (``SKILL.md`` plus its files). A new package version starts at
 each commit where the folder's files or the text version change (Algorithm
 A21). Outputs: ``lineage_package_versions.parquet`` and
@@ -167,7 +167,7 @@ _CHANGE_TYPES: dict[str, pa.DataType] = {
 }
 CHANGE_SCHEMA = pa.schema([(name, _CHANGE_TYPES[name]) for name in CHANGE_COLUMNS])
 
-# Stage 4b (card G11): package versions and folder manifests.
+# Stage 4b: package versions and folder manifests.
 PACKAGE_COLUMNS: list[str] = [
     "lineage_id",
     "package_version_seq",
@@ -786,7 +786,7 @@ def build_registry_lineages(
 def summarize_lineages(
     scope: pd.DataFrame, built: dict[str, object], status: pd.DataFrame
 ) -> dict[str, object]:
-    """The counts card G10 rule 7 asks for (copiers, roles, lineages, versions)."""
+    """Stage 4a counts (copiers, roles, lineages, versions)."""
     joined, lineages = built["joined"], built["lineages"]
     versions, dropped = built["versions"], built["dropped"]
     copiers = scope.loc[~scope["kept"]]
@@ -841,7 +841,7 @@ def count_parallel_commits(joined: pd.DataFrame) -> int:
     return int((sizes > 1).sum())
 
 
-# Steps 8-10 (stage 4b, card G11): package versions and folder manifests
+# Steps 8-10 (stage 4b): package versions and folder manifests
 
 
 def package_output_paths(dev: bool) -> dict[str, Path]:
@@ -1301,7 +1301,7 @@ def build_package_versions(
 def summarize_packages(
     lineages: pd.DataFrame, versions: pd.DataFrame, built: dict[str, object]
 ) -> dict[str, object]:
-    """The counts card G11 step 10 asks for (folder files, scripts, package vs text versions)."""
+    """Stage 4b counts (folder files, scripts, package vs text versions)."""
     packages, facts = built["packages"], built["facts"]
     per_lineage = packages.groupby("lineage_id").size()
     text_per_lineage = lineages.set_index("lineage_id")["version_count"]

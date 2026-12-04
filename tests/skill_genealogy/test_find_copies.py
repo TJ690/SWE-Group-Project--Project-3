@@ -239,7 +239,7 @@ def test_iter_text_chunks_splits_rows() -> None:
     assert sizes == [2100, 2100, 800]
 
 
-# Stage 5b: registries copying each other (card G13)
+# Stage 5b: registries copying each other
 
 WORDS = (
     "review the pull request and list every risky change with a short reason "
@@ -536,7 +536,7 @@ def test_update_repo_roles_uses_g38_kinds() -> None:
     assert set(final.loc[["hub/copy", "src/reg"], "hub_evidence"]) == {"registry_kinds"}
 
 
-# Stage 5c: find copies in the dataset (card G14)
+# Stage 5c: find copies in the dataset
 
 FRONT = "---\nname: demo\n---\n"
 
@@ -837,7 +837,7 @@ def test_copy_world_links_files_and_copier_pass(copy_world: Path) -> None:
 
 
 def test_one_line_stub_is_no_near_link():
-    """Two stub bodies ("Follow the instructions in workflow.md") are not a copy (G39)."""
+    """Two stub bodies ("Follow the instructions in workflow.md") are not a copy."""
     kinds, _ = stage.link_kinds(np.array([1.0]), np.array([1.0]), np.array([1]))
     assert kinds.tolist() == [""]
     rows = pd.DataFrame({"file_sha": ["c"], "lineage_id": ["Stub"], "version_seq": [1],
@@ -847,7 +847,7 @@ def test_one_line_stub_is_no_near_link():
 
 
 def test_whole_skill_beats_fragment_inside_it():
-    """A piece fully inside (containment 1.0) loses to the whole skill (0.999) (G39)."""
+    """A piece fully inside (containment 1.0) loses to the whole skill (0.999)."""
     rehost = pd.DataFrame({"lineage_id": ["N", "N"], "copied_from_lineage": ["Piece", "Whole"],
         "copied_from_seq": [1, 1], "rehost_link": ["near_contained"] * 2,
         "rehost_similarity": [1.0, 0.999], "rehost_jaccard": [0.1, 0.75],

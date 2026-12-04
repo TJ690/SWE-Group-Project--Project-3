@@ -1460,7 +1460,7 @@ def assign_repo_roles(
     ``repository`` is everything else. A repo missing from ``hub_shares``
     is not a hub and was not tested.
 
-    These hub columns are a preview from dataset dates. G13 recomputes the
+    These hub columns are a preview from dataset dates. Stage 5b recomputes the
     registry hub tag from downloaded commit dates.
 
     Inputs: skill counts for every repo, and the hub-test frame

@@ -109,8 +109,7 @@ COPIER_RESULTS = ("repo_first", "copier_first", "no_date")
 ORIGIN_SCORE_BLOCK = 200_000
 # Repos the user labelled by hand after stage 6 (stored = copies kept, not
 # used; used = the repo uses them). A sanity check only, never data: stored
-# repos should hold mostly bundle copies. The list and its sampling are in
-# PROGRESS.md (G15 revision 2).
+# repos should hold mostly bundle copies.
 HAND_STORED_REPOS = (
     "xiaocai-admin-2001/SkillForest-opencode",
     "ddandanell/openclaw-skills",
@@ -1727,7 +1726,7 @@ def measure_link_method_recall(pairs: pd.DataFrame) -> pd.DataFrame:
 
     Rows: exact, minhash_jaccard, containment, line_check, any_text_method
     (the or of the four), and ``tfidf`` only when a ``tfidf_found`` column
-    exists (G30). ``recall_without_forks`` leaves out fork files (a fork
+    exists. ``recall_without_forks`` leaves out fork files (a fork
     shares the registry's history). ``recall_changed_since_crawl`` counts only
     pairs whose current text is not the dataset text stage 5c linked.
 
@@ -1909,7 +1908,7 @@ def add_downloaded_files(con: duckdb.DuckDBPyConnection, copies: pd.DataFrame) -
     """The stage 5c copy files plus files of stage 6 folders that stage 5c does not link.
 
     Stage 6 downloaded the folders of the copies an earlier stage 5c linked.
-    When stage 5c changes (G39 dropped the cluster vote), a file can lose its
+    When stage 5c changes (the full-body rerun dropped the cluster vote), a file can lose its
     text link while its history still proves a copy. Such a file is added
     with no link (query Q7.12); it becomes a copy file only if a history link
     wins (``history_exact`` or ``history_near``).

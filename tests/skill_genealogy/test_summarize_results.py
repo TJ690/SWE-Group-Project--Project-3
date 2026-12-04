@@ -251,7 +251,7 @@ def test_write_tables_and_main_skip(
 
 
 def test_rq2_rq3_keep_present_copies_and_rq1_counts_both(data: Path) -> None:
-    """r3 is in a mirror stage 6 could not clone: counted in RQ1, left out of RQ3 (G39)."""
+    """r3 is in a mirror stage 6 could not clone: counted in RQ1, left out of RQ3."""
     copies = _copies().assign(presence=["present", "present", "not_cloned"])
     copies.to_parquet(data / "data" / "copy_files.parquet", index=False)
     presence = rq1_family_tables(dev=False)["rq1_presence"]

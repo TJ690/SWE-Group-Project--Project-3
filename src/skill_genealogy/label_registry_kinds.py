@@ -91,7 +91,7 @@ REVIEW_COLUMNS: tuple[str, ...] = (
 )
 # Hand labels the review sheet accepts.
 _HAND_LABELS = frozenset({"source", "copier", "unclear"})
-# Registries checked by hand in the G38 analysis (README, metadata, history).
+# Registries checked by hand in the stage 3c analysis (README, metadata, history).
 # Printed as a check after each run; they are not used by the rule.
 KNOWN_KINDS: dict[str, str] = {
     "majiayu000/claude-skill-registry": "copier",

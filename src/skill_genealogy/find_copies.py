@@ -1,21 +1,21 @@
 """Stage 5a, 5b and 5c: template lines, MinHash signatures, registries copying each other,
 copies in the dataset.
 
-Stage 5a (G12): count the body lines shared by many GitHub owners (template
+Stage 5a: count the body lines shared by many GitHub owners (template
 text such as "## when to use"), then build a MinHash signature, with those
 lines removed, for every distinct English dataset text and every registry
 lineage version. ``--only full-signatures`` signs the same texts again on the
-full body, nothing removed (G39). Stages 5c and 7a compare on those: a popular
+full body, nothing removed. Stages 5c and 7a compare on those: a popular
 skill's own lines pass the 50-owner bar, so the stripped signature of an
 edited copy keeps only scraps of it.
 
-Stage 5b (G13): for each lineage, find whether its first version was copied
+Stage 5b: for each lineage, find whether its first version was copied
 from an older version in another registry (same blob, near copy or contained
 copy), follow that chain to the root lineage, and write the registry hub
 table and the final repo roles. Registry kinds (source, copier, unclear) come
-from stage 3c (G38); the share of re-hosted lineages is a printed cross-check.
+from stage 3c; the share of re-hosted lineages is a printed cross-check.
 
-Stage 5c (G14): link each English dataset text with a file outside the
+Stage 5c: link each English dataset text with a file outside the
 registries to one registry lineage version (exact, near or near_contained,
 on full-body signatures), check every fuzzy link with a line diff and try the
 next candidate when one fails, list the copy files with
@@ -938,7 +938,7 @@ def run_signatures(dev: bool, force: bool) -> None:
 
 
 def run_full_signatures(dev: bool, force: bool) -> None:
-    """Stage 5a, G39: full-body signatures of the same texts (no boilerplate line removed).
+    """Stage 5a: full-body signatures of the same texts (no boilerplate line removed).
 
     Same normalisation, shingles and MinHash as ``run_signatures``, with an
     empty boilerplate set. Chunks that exist are skipped, so a stopped run
@@ -977,7 +977,7 @@ def run_full_signatures(dev: bool, force: bool) -> None:
     )
 
 
-# Stage 5b: registries copying each other (card G13)
+# Stage 5b: registries copying each other
 
 # Columns of lineage_roots.parquet, in order.
 ROOT_COLUMNS = (
@@ -991,7 +991,7 @@ ROOT_COLUMNS = (
     "chain_length",
     "chain_cycle",
 )
-# Columns of registry_hubs.parquet, in order. upstream_share is the G38 value
+# Columns of registry_hubs.parquet, in order. upstream_share is the stage 3c value
 # that update_repo_roles copies into hub_share.
 HUB_COLUMNS = (
     "repo",
@@ -1087,9 +1087,9 @@ def _rehost_outputs(dev: bool) -> list[Path]:
 
 
 def read_rehost_inputs(dev: bool) -> dict[str, object]:
-    """Read lineages, versions, registry signatures, stage-2 roles and G38 kinds.
+    """Read lineages, versions, registry signatures, stage-2 roles and stage 3c kinds.
 
-    Signatures are the full-body ones (G39): with boilerplate lines removed, a
+    Signatures are the full-body ones: with boilerplate lines removed, a
     popular skill lost its own lines and its re-hosts were missed.
 
     Lineages and versions follow ``dev``; roles and kinds always come from the
@@ -1505,7 +1505,7 @@ def choose_rehost_sources(candidates: pd.DataFrame) -> pd.DataFrame:
     Jaccard, then the oldest release date, then the source ``lineage_id`` and
     ``version_seq``. Contained candidates are not ranked by containment: a
     small piece of a skill fully inside the text scores 1.0 and would beat
-    the whole skill at 0.999 (G39).
+    the whole skill at 0.999.
     """
     if candidates.empty:
         return _empty_sources().loc[:, list(_SOURCE_COLUMNS)]
@@ -1700,7 +1700,7 @@ def compute_dated_hub_shares(lineages: pd.DataFrame, roots: pd.DataFrame) -> pd.
 def kind_reason(
     kind: str, upstream_share: object, shared_texts: object, readme_phrase: object
 ) -> str:
-    """The G38 evidence in words: ``"copier: 95% of 49,661 shared texts first seen elsewhere"``.
+    """Kind evidence in words: ``"copier: 95% of 49,661 shared texts first seen elsewhere"``.
 
     A README phrase is added as ``"; README: <phrase>"``.
 
@@ -1724,7 +1724,7 @@ def build_registry_hubs(
 ) -> pd.DataFrame:
     """One row per registry in ``registry_kinds`` (copiers too), in ``HUB_COLUMNS``.
 
-    ``is_hub`` = G38 kind is ``copier``. A registry without lineages (every
+    ``is_hub`` = stage 3c kind is ``copier``. A registry without lineages (every
     copier, and sources whose skills are all non-English) has 0 English
     lineages and a null ``dated_hub_share``. ``preview_hub_share`` is the
     stage-2 ``hub_share``.
@@ -1768,9 +1768,9 @@ def build_registry_hubs(
 
 
 def update_repo_roles(repo_roles: pd.DataFrame, registry_hubs: pd.DataFrame) -> pd.DataFrame:
-    """``repo_roles`` with registry rows taken from G38 and a ``hub_evidence`` column.
+    """``repo_roles`` with registry rows taken from stage 3c and a ``hub_evidence`` column.
 
-    A repo in ``registry_hubs`` gets ``is_hub``, ``hub_share`` = G38
+    A repo in ``registry_hubs`` gets ``is_hub``, ``hub_share`` = stage 3c
     ``upstream_share``, ``repo_role`` = ``registry_copier`` for a copier and
     ``registry`` otherwise, and ``hub_evidence = "registry_kinds"``. Other
     rows keep their stage-2 values; ``hub_evidence`` is ``"dataset_dates"``
@@ -1859,7 +1859,7 @@ def _print_rehost_summary(
             "seconds": round(elapsed, 1),
         },
     )
-    print("registries by G38 kind:", hubs["registry_kind"].value_counts().to_dict(), flush=True)
+    print("registries by kind:", hubs["registry_kind"].value_counts().to_dict(), flush=True)
     print("repo roles:", roles["repo_role"].value_counts().to_dict(), flush=True)
     print(f"registries with the most re-hosted lineages (top {TOP_REHOST_REGISTRIES})", flush=True)
     for row in mix.head(TOP_REHOST_REGISTRIES).itertuples(index=False):
@@ -1886,7 +1886,7 @@ def _print_rehost_summary(
         print(
             "dev: only the dev registries have lineages, so a skill re-hosted from a registry "
             "outside the sample counts as original and dev dated_hub_share values are too low. "
-            "Registry kinds come from the full G38 run, so dev and full agree on them.",
+            "Registry kinds come from the full stage 3c run, so dev and full agree on them.",
             flush=True,
         )
     rehosted = roots.loc[~roots["is_original"]]
@@ -1918,7 +1918,7 @@ def run_rehost(dev: bool, force: bool) -> None:
     inputs = read_rehost_inputs(dev)
     # Steps 5-7: exact (Q5.3) and near (A23) sources, one per lineage, chains to the root (A24)
     roots = _find_roots(inputs)
-    # Step 8: dated hub share cross-check (A24b), registry kinds from G38, final roles
+    # Step 8: dated hub share cross-check (A24b), registry kinds from stage 3c, final roles
     print("Step 8: dated hub shares, registry hubs and repo roles (Algorithm A24b)", flush=True)
     shares = compute_dated_hub_shares(inputs["lineages"], roots)
     hubs = build_registry_hubs(inputs["registry_kinds"], shares, inputs["repo_roles"])
@@ -1930,7 +1930,7 @@ def run_rehost(dev: bool, force: bool) -> None:
     )
 
 
-# Stage 5c: find copies in the dataset (card G14)
+# Stage 5c: find copies in the dataset
 
 # Columns of text_links.parquet, in order.
 TEXT_LINK_COLUMNS = (
@@ -2863,7 +2863,7 @@ def _verify_staged(
     return pd.concat(parts, ignore_index=True) if parts else fuzzy.drop(columns=["blob"])
 
 
-# Algorithm A28 with retry (G39), see code_flow/11_dataset_copies.md
+# Algorithm A28 with retry, see code_flow/11_dataset_copies.md
 def check_ranked_candidates(
     con: duckdb.DuckDBPyConnection,
     exact: pd.DataFrame,
