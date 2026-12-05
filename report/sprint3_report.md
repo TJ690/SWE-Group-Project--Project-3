@@ -8,6 +8,7 @@
 | Final report | [`report/final_report/final_report.pdf`](final_report/final_report.pdf) |
 | Error analysis | [`docs/skill_genealogy/ERROR_ANALYSIS.md`](../docs/skill_genealogy/ERROR_ANALYSIS.md) |
 | Hand review | [`hand_review/`](../hand_review/README.md) |
+| Skill Lineage Explorer (UI app) | [`lineage_explorer/README.md`](../lineage_explorer/README.md) |
 | Threats to validity | [`THREATS_TO_VALIDITY.md`](../THREATS_TO_VALIDITY.md) |
 | Presentation materials | [`presentation/`](../presentation) |
 | Individual reflections | [`reflections/`](../reflections) |
@@ -526,6 +527,24 @@ This section says what we think the results mean. Each point lists the main othe
 
 We built the **Skill Lineage Explorer** (`lineage_explorer/`) for these uses. It is a Streamlit app over the genealogy tables with four screens: trace a copy back to its origin, follow a registry skill forward to its copies, show what a copy changed, and scan a repository for copies and their states (Markdown, JSON or SARIF report). It reads only saved tables; scanning a repository outside the dataset makes one blobless clone.
 
+The screenshots below show one example on each screen. A step-by-step walkthrough of every flow, with 13 screenshots, is in [lineage_explorer/WALKTHROUGH.md](../lineage_explorer/WALKTHROUGH.md).
+
+![Lineage Explorer: Follow forward](../lineage_explorer/screenshots/04_forward_version.png)
+
+*Follow forward for `anthropics/skills · skill-creator` v1: copy states at the top, the children of the selected version on the right (grouped by link type), and the copy files that hold this version at the bottom.*
+
+![Lineage Explorer: Trace back](../lineage_explorer/screenshots/07_trace_back.png)
+
+*Trace back from `Peiiii/nextclaw · skill-creator`: five registry re-host hops lead back to `anthropics/skills · skill-creator` v1. Each line between two cards says how they are linked.*
+
+![Lineage Explorer: Changes](../lineage_explorer/screenshots/10_changes_script_diff.png)
+
+*Changes for the `comfyui` copy in `519lab/thoth-agent`: 6 versions behind, 13 scripts with a risk flag the registry side did not have, and the line diff of `scripts/run_workflow.py`. The skill checks at the bottom mark each finding as inherited from the registry or introduced by the copier.*
+
+![Lineage Explorer: Scan a repo](../lineage_explorer/screenshots/11_scan.png)
+
+*Scan of `OfirGavish/NinjaClaw-Nano`: 31 copied SKILL.md files from one registry, 14 stale, and 26 that missed an update adding a command, network reference or script.*
+
 ## 8. Error analysis and inspected examples
 
 [docs/skill_genealogy/ERROR_ANALYSIS.md](../docs/skill_genealogy/ERROR_ANALYSIS.md) lists the known failure modes and a seeded sample of cases for each, written to `results/skill_genealogy/error_analysis_sheet.csv`. The verdict columns are filled by team members, not by code.
@@ -598,6 +617,7 @@ The full list is in [THREATS_TO_VALIDITY.md](../THREATS_TO_VALIDITY.md).
 | Error analysis | [docs/skill_genealogy/ERROR_ANALYSIS.md](../docs/skill_genealogy/ERROR_ANALYSIS.md) |
 | Stage design notes | [docs/skill_genealogy/design/](../docs/skill_genealogy/design/README.md) |
 | Skill Lineage Explorer | [lineage_explorer/README.md](../lineage_explorer/README.md) |
+| Lineage Explorer walkthrough and screenshots | [lineage_explorer/WALKTHROUGH.md](../lineage_explorer/WALKTHROUGH.md) |
 | Presentation | `presentation/skills.pptx` |
 | Stage reports (numbers) | [docs/skill_genealogy/report/](../docs/skill_genealogy/report/) |
 | Summary tables | `results/skill_genealogy/*.csv` |

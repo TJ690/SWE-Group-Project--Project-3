@@ -9,9 +9,15 @@ A Streamlit app over the `skill_genealogy` tables. It answers four questions:
 | **Changes** | What did a copy change? SKILL.md body diff, tools, folder files, script line diffs, and skill checks. |
 | **Scan a repo** | Which SKILL.md files in a repo are copies, how stale are they? Markdown / JSON / SARIF report. |
 
-The plan and screen designs: https://claude.ai/artifact/GCWu4hmRuHzxdS7QJcBdab
+The plan and screen designs were made with Claude.
+
+For a screen-by-screen walkthrough with screenshots of each flow, see [WALKTHROUGH.md](WALKTHROUGH.md).
 
 ## Run
+
+> **Note on data.** The Lineage Explorer reads about 5.5 GB of parquet files that the pipeline creates. These files
+> are too large to check into git, so the repository contains screenshots of every screen instead
+> ([WALKTHROUGH.md](WALKTHROUGH.md)).
 
 From the repository root, with the `.venv` set up:
 
