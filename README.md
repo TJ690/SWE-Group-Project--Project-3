@@ -7,9 +7,11 @@ This project studies agent skills (`SKILL.md` files) in the GitSkills dataset, f
 |---|---|---|---|
 | 1 | What does the dataset hold, and can simple rules label who wrote a skill? | Half of all `SKILL.md` files are exact copies; first label rules for human, agent-assisted and templated skills | [Sprint 1](report/sprint1_report.md) |
 | 2 | Can structure, wording and commit history tell human, agent-assisted and templated skills apart, and how reliable are these signals? | The `skillsig` pipeline. The signals proved weak: two readers agreed on only 53–67% of labels, and the best text model reached an AUC of 0.71 | [Sprint 2](report/sprint2_report.md) |
-| 3 | Where do skills come from, what do copiers change, and do copies keep up with their source? | The skill genealogy pipeline: about one in five English skill texts outside the registries is a copy of a registry skill | [Sprint 3](report/sprint3_report.md), [release notes](docs/RELEASE_NOTES_v1.0-sprint3.md) |
+| 3 | Where do skills come from, what do copiers change, and do copies keep up with their source? | The skill genealogy pipeline: about one in five English skill texts outside the registries is a copy of a registry skill | [Sprint 3](report/sprint3_report.md), [final report (PDF)](report/final_report/final_report.pdf), [release notes](docs/RELEASE_NOTES_v1.0-sprint3.md) |
 
 The authorship labels are clues, not confirmed facts. Sprint 3 changed question because copying could be measured and authorship could not.
+
+**Release:** the Sprint 3 submission is tagged [`v1.0-skill-geneaology`](https://github.com/TJ690/SWE-Group-Project--Project-3/tree/v1.0-skill-geneaology) ([release notes](docs/RELEASE_NOTES_v1.0-sprint3.md)).
 
 ## Two studies
 This repository holds two studies with different research questions. Sprints 1–2 asked whether structure, wording and commit history can tell human, agent-assisted and templated skills apart (the skill signal study, `skillsig`). We did not continue it, because after two sprints we could not find a reasonably satisfying answer: readers often disagreed with each other, and the text signals were weak. Sprint 3 started a new study, the skill genealogy, which is the final work of the project. Its documents have no suffix (`RESEARCH_QUESTION.md`, `DATA_DICTIONARY.md`, `THREATS_TO_VALIDITY.md`, `PIPELINE_RUNBOOK.md`). We kept the skill signal work as a record of what we did; its documents end in `_SKILLSIGNAL`.
@@ -18,7 +20,7 @@ This repository holds two studies with different research questions. Sprints 1�
 
 | | Sprint 1 | Sprint 2 | Sprint 3 |
 |---|---|---|---|
-| Report | [sprint1_report.md](report/sprint1_report.md) | [sprint2_report.md](report/sprint2_report.md) | [sprint3_report.md](report/sprint3_report.md) |
+| Report | [sprint1_report.md](report/sprint1_report.md) | [sprint2_report.md](report/sprint2_report.md) | [sprint3_report.md](report/sprint3_report.md), [final report (PDF)](report/final_report/final_report.pdf) |
 | Research question | [RESEARCH_QUESTION_SKILLSIGNAL.md](RESEARCH_QUESTION_SKILLSIGNAL.md) | [RESEARCH_QUESTION_SKILLSIGNAL.md](RESEARCH_QUESTION_SKILLSIGNAL.md) | [RESEARCH_QUESTION.md](RESEARCH_QUESTION.md) |
 | Data dictionary | [DATA_DICTIONARY_SKILLSIGNAL.md](DATA_DICTIONARY_SKILLSIGNAL.md) | [DATA_DICTIONARY_SKILLSIGNAL.md](DATA_DICTIONARY_SKILLSIGNAL.md) | [DATA_DICTIONARY.md](DATA_DICTIONARY.md) |
 | Threats to validity | [THREATS_TO_VALIDITY_SKILLSIGNAL.md](THREATS_TO_VALIDITY_SKILLSIGNAL.md) | [THREATS_TO_VALIDITY_SKILLSIGNAL.md](THREATS_TO_VALIDITY_SKILLSIGNAL.md) | [THREATS_TO_VALIDITY.md](THREATS_TO_VALIDITY.md) |
