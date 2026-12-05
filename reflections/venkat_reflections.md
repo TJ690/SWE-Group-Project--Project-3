@@ -4,10 +4,12 @@
 
 | Sprint | Work |
 |---|---|
-| 1 | Research question; coding of the data setup, DuckDB tables, exploratory notebooks and first labels; Sprint 1 report |
-| 2 | Coding of the `skillsig` pipeline package: registry mining, features, near-duplicates, label rules, baselines, annotation scoring, figures and tests; Sprint 2 report |
-| 3 | New research question; coding of the genealogy pipeline: copies, origins, changes, staleness, validation and security scan |
-| 3 | Coding of the hand review app, Lineage Explorer and report figures; Sprint 3 report and presentation |
+| 1 | Research question; coded the entire Sprint 1 pipeline: data setup, DuckDB tables, every Sprint 1 notebook and first labels; Sprint 1 report |
+| 2 | Coded the entire `skillsig` pipeline package: registry mining, features, near-duplicates, label rules, baselines, annotation scoring, figures and tests; Sprint 2 report |
+| 3 | New research question; coded the entire genealogy pipeline: copies, origins, changes, staleness, validation and security scan |
+| 3 | Coding of the hand review app, Lineage Explorer and report figures; Sprint 3 report |
+| 3 | Created the complete presentation slides and led the presentation work; drafted the first speaker notes for the whole team |
+| 1, 2, 3 | Wrote the entire documentation for every sprint: READMEs, runbook, design notes, code-flow note and stage reports |
 
 ## How the plan changed
 
