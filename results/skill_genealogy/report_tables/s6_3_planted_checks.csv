@@ -2,7 +2,7 @@ check,tested,result_pct,result_count,result_measure
 "Exact, renamed, or 30% lines added",739,95.3,,right source
 10% of lines deleted,186,89.2,,right source
 Sections reordered,186,76.3,,right source
-30% or more of the text cut,558,3.8,,found (the line check's limit)
-Texts that are not copies,558,,0,wrong links
+30% or more of the text cut,558,3.8,24,right source; count = any link
+"Negative controls (reworded, template only, 70% cut)",558,,0,wrong links
 Planted copies linked to the right source,1033,100.0,,"right state (stale, up to date...)"
-Random texts with no source: copies we missed,30000,0.67,201,missed copies
+Random texts with no source: candidate missed copies,30000,0.67,201,candidate missed copies

@@ -1,4 +1,4 @@
-download,repositories_cloned,repositories_still_online,file_change_records,texts,text_size_gb
+download,repositories_selected,repositories_downloaded,file_change_records,texts,stored_text_gb
 Registries,4806,4771,7926625,1992550,20.4
 Repositories holding a copy,60958,55296,12079171,635021,8.0
 Total,65764,60067,20005796,2627571,28.4

@@ -1,12 +1,12 @@
 # Reproducing the skill genealogy results
 
-The chain has no single `run_all` command (card G29 is deferred). It was run stage by stage, and each stage has its own script. This page lists the scripts in order, what each needs, and roughly how long the full run takes, so the chain can be rebuilt by hand. Every command and its result for the runs behind the report are in `PROGRESS.md` of the task cards.
+The chain has no single `run_all` command. It was run stage by stage, and each stage has its own script. This page lists the scripts in order, what each needs, and roughly how long the full run takes, so the chain can be rebuilt by hand.
 
 ## Before you start
 
-- Run from the repository root with `.venv/` set up (see `docs/PIPELINE_RUNBOOK.md`, steps 0–1).
+- Run from the repository root with `.venv/` set up (see `docs/PIPELINE_RUNBOOK_SKILLSIGNAL.md`, steps 0–1).
 - The GitSkills dataset is in `src/data/gitskills_data/data/`.
-- Dev and full runs write to different folders (`src/data/skill_genealogy_dev/` and `src/data/skill_genealogy/`, results in `results/skill_genealogy[_dev]/`), so they never overwrite each other.
+- Dev and full runs write to different folders (`src/data/skill_genealogy_dev/` and `src/data/skill_genealogy/`, results in `results/skill_genealogy[_dev]/`). The one exception is stage 5a: `boilerplate_lines.parquet`, `dataset_signatures/` and `full_dataset_signatures/` sit in the full folder and are shared, and `--force` on that stage deletes them in either mode.
 - Every stage skips when its outputs exist. Pass `--force` to rebuild a stage, and then rebuild every stage after it: a later stage does not notice that an earlier one changed.
 
 ## Network stages: do not rerun unless you mean to
@@ -27,7 +27,7 @@ Scripts are in `scripts/skill_genealogy/full_run/` (and `dev_mode/` with the sam
 | 6 | `06_registry_kinds.sh` | 3c | `label_registry_kinds --force` | no | under a minute |
 | 7 | `07_registry_lineages.sh` | 4a | `build_registry_lineages --force` | no | about 3 h |
 | 8 | `08_package_versions.sh` | 4b | `build_registry_lineages --packages-only --force` | no | about 6 min |
-| 9 | `09_boilerplate_signatures.sh` | 5a | `find_copies --only signatures` | no | about 17 min |
+| 9 | `09_boilerplate_signatures.sh` | 5a | `find_copies --only signatures`, then `--only full-signatures` | no | about 17 min (plus 80 min the first time), then about 60 min |
 | 10 | `10_registry_rehosts.sh` | 5b | `find_copies --only rehost` | no | not recorded (minutes) |
 | 11 | `11_dataset_copies.sh` | 5c | `find_copies --only copies` | no | about 5 min |
 | 12 | `12_copied_skill_history.sh` (then `_retry.sh`) | 6 | `download_copied_skill_history --yes` | **yes** | about 10.6 h |
@@ -42,10 +42,10 @@ Rebuilding the analysis from saved downloads (orders 6–17, skipping 12) takes 
 ## Checking a rebuild
 
 - `python scripts/output_status.py <outputs>` shows each output's rows and build time.
-- Each stage prints its summary counts at the end of its log. Compare them with the stage's design page (`design/NN_*.md`, section "Effect (full run)") and with `PROGRESS.md`.
+- Each stage prints its summary counts at the end of its log. Compare them with the stage's design page (`design/NN_*.md`, section "Effect (full run)").
 - The tests run without data: `bash scripts/skill_genealogy/tests/NN_*.sh` per stage, or `.venv/bin/python -m pytest -q tests/skill_genealogy` for all of them.
 
 ## Limits
 
 - No single command runs the chain, and the chain was never run end to end in one go: stages were run and rerun one at a time as they were built, each on the outputs of the stage before.
-- A stage rerun with `--force` does not rerun the stages after it; that is the job of the deferred `run_all` (G29).
+- A stage rerun with `--force` does not rerun the stages after it; rerun each later stage yourself.

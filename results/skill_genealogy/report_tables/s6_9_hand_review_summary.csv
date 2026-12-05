@@ -1,0 +1,13 @@
+rule,cases,agree,disagree,unsure
+"Near link, close to the 0.80 cutoff",10,2,8,0
+"Near link, away from the cutoff",10,9,1,0
+Contained link,20,18,2,0
+"Names its source, code says yes",10,4,6,0
+"Names its source, code says no",10,10,0,0
+"Copy change, 5% rule",30,24,6,0
+"Copy change, command or network added",30,27,3,0
+Risk flags on a script,15,14,1,0
+Version held is the closest earlier one,15,15,0,0
+"Registry update, fix rule",30,22,6,2
+"Registry update, 5% rule",30,14,13,3
+"Registry update, command, network or script added",30,26,4,0
