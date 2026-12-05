@@ -1,5 +1,18 @@
 # Sprint 3 Report: Where Do Skills Come From?
 
+## Sprint 3 deliverables
+
+| Item | Where |
+|---|---|
+| Sprint 3 report | This file, [`report/sprint3_report.md`](sprint3_report.md) |
+| Final report | [`report/final_report/final_report.pdf`](final_report/final_report.pdf) |
+| Error analysis | [`docs/skill_genealogy/ERROR_ANALYSIS.md`](../docs/skill_genealogy/ERROR_ANALYSIS.md) |
+| Hand review | [`hand_review/`](../hand_review/README.md) |
+| Threats to validity | [`THREATS_TO_VALIDITY.md`](../THREATS_TO_VALIDITY.md) |
+| Presentation materials | [`presentation/`](../presentation) |
+| Individual reflections | [`reflections/`](../reflections) |
+| Tagged revision | [`v1.0-skill-geneaology`](https://github.com/TJ690/SWE-Group-Project--Project-3/tree/v1.0-skill-geneaology) |
+
 This report follows the [Sprint 2 report](sprint2_report.md). Sprint 2 built the authorship pipeline and found that copied content is a large part of the signal: 16% of skills are highly templated, and 36% of skills with a disclosed agent also show reuse. Sprint 3 asks where those copies come from. It builds a skill genealogy: which registry skill each copy started from, what the copier changed, and whether the copy kept up with later updates.
 
 Section 6 gives only measured results. Section 7 gives our interpretation of them, with other explanations. Numbers are from the full run in `src/data/skill_genealogy/` after the rerun of 27 November 2026.
@@ -140,7 +153,7 @@ The clones are from November 2026; GitSkills was captured in July 2026.
 
 **Collectors hold more skills than sources.** 385,400 skill folders sit in the 702 copier registries, more than in all source and unclear registries together (224,042).
 
-**Two populations.** RQ1 counts every copy file. RQ2 and RQ3 count only copies that are still online and have their own git history (`presence = present`), because a deleted or uncloned copy cannot be compared with its source today:
+**Two populations.** RQ1 counts every copy file. RQ2 and RQ3 count only copies that are still online and have their own git history (`presence = present`), because a deleted or uncloned copy  cannot be compared with its source today:
 
 *Data: [`report_tables/s3_presence.csv`](../results/skill_genealogy/report_tables/s3_presence.csv)*
 
