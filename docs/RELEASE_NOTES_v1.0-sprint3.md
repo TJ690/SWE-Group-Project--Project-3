@@ -1,4 +1,6 @@
-# Release v1.0-sprint3
+# Release v1.0-skill-geneaology
+
+Tag: [`v1.0-skill-geneaology`](https://github.com/TJ690/SWE-Group-Project--Project-3/tree/v1.0-skill-geneaology) · Sprint 3 submission
 
 The Sprint 3 release of the project. It holds two studies of the GitSkills dataset (MSR 2027 Mining Challenge): the authorship-signal pipeline from Sprints 1–2 (`skillsig`) and the skill genealogy from Sprint 3 (`skill_genealogy`).
 
