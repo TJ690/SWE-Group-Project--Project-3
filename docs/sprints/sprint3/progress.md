@@ -23,6 +23,7 @@ Each stage is a module in `src/skill_genealogy/` with a design note in [docs/ski
 | Origins and families | #72 | Origin version for each copy |
 | Family trees | #87, #88 | One tree per family |
 | Copy changes | #89, #91 | Text and folder compared with the origin; risky script flags |
+| Copy version scores | #90 | Every version of each copy scored against four texts (`copy_version_similarity`) |
 | Staleness | #92 | Copy state, lag, missed updates, sync events |
 | Summary tables and sensitivity | #76, #77 | `results/skill_genealogy/*.csv` |
 | Link recall | #73 | 98.5% of 42,560 proven copies found |
@@ -50,7 +51,6 @@ Also done:
 
 | Item | Issue | Status |
 |---|---|---|
-| Score every version of each copy against four texts | #90 | Built (`copy_version_similarity`); issue not closed |
 | Hand-label about 300 registry changes (two raters) | – | Not started; needed before the missed-fix claim is a measured share |
 | Fill the error analysis sheet | – | Replaced by the [hand review](../../../hand_review/README.md): 150 cases, one rater, done ([report §6.9](../../../report/sprint3_report.md#69-a-hand-review-of-the-rules)) |
 | Hand-check 487 low-confidence registry kinds | – | Not started |
@@ -61,4 +61,4 @@ Also done:
 ## Planned work for the final week
 
 - Tag the release `v1.0-sprint3` and close the issues that the release finishes.
-- Write individual reflections ([template](../reflection_template.md)).
+- Write individual reflections in [reflections/](../../../reflections/).

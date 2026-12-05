@@ -10,4 +10,4 @@ This folder records progress and lessons learned for each sprint. Progress repor
 
 For each new sprint, create a `sprintN/` folder with `progress.md` and `retrospective.md`, then add links to this table.
 
-Individual contribution and reflection: copy the [reflection template](reflection_template.md) to `reflections/<name>.md`.
+Individual contribution and reflection: one file per member in [`reflections/`](../../reflections/), named `<name>_reflections.md`.

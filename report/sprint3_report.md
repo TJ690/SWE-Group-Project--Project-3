@@ -52,23 +52,23 @@ The full statement is in [RESEARCH_QUESTION.md](../RESEARCH_QUESTION.md).
 | [#69](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/69) | Find registries that copy from other registries | done |
 | [#70](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/70) | Find copies of registry skills in the dataset | done |
 | [#71](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/71) | Download the history of copied skills | done |
-| [#72](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/72) | Assign each copy its origin and each text its family | open (built) |
-| [#73](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/73) | Measure how many proven copies each text method finds | open (built) |
+| [#72](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/72) | Assign each copy its origin and each text its family | done |
+| [#73](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/73) | Measure how many proven copies each text method finds | done |
 | [#74](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/74) | Decide Sprint 3 research focus and update RESEARCH_QUESTION.md | done |
-| [#75](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/75) | Clean up generated files and ignore rules | open (closes with the release) |
-| [#76](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/76) | Produce final results for the pipeline | open (closes with the release) |
+| [#75](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/75) | Clean up generated files and ignore rules | done |
+| [#76](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/76) | Produce final results for the pipeline | done |
 | [#77](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/77) | Robustness and sensitivity checks | done |
-| [#78](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/78) | Complete draft report | open (closes with the release) |
-| [#79](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/79) | Updates THREATS_TO_VALIDITY.md for the final report | open (closes with the release) |
+| [#78](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/78) | Complete draft report | done |
+| [#79](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/79) | Updates THREATS_TO_VALIDITY.md for the final report | done |
 | [#80](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/80) | Check that a new user can reproduce the main results | done |
-| [#81](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/81) | Presentation materials | open (closes with the release) |
+| [#81](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/81) | Presentation materials | done |
 | [#82](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/82) | Update ai-use-log.md | done |
-| [#83](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/83) | Sprint 3 retrospective | open (closes with the release) |
-| [#84](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/84) | Individual contribution and reflection | open (closes with the release) |
+| [#83](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/83) | Sprint 3 retrospective | done |
+| [#84](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/84) | Individual contribution and reflection | done |
 | [#87](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/87) | Build a tree for each family | done |
 | [#88](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/88) | Build a tree for each family | done |
 | [#89](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/89) | Compare each copy with the version it started from | done |
-| [#90](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/90) | Score every version of each copy against four texts | open (built) |
+| [#90](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/90) | Score every version of each copy against four texts | done |
 | [#91](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/91) | Compare each copy's folder and flag risky scripts | done |
 | [#92](https://github.com/TJ690/SWE-Group-Project--Project-3/issues/92) | Measure how far each copy is behind its registry | done |
 

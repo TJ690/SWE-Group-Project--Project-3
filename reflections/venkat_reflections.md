@@ -11,7 +11,7 @@
 
 ## How the plan changed
 
-- In Sprint 1 and 2 we tried to tell whether a person or an agent wrote a skill. Each sprint added new signals, but we had not asked how we would check them, and in the end the readers could not agree on the labels.
+- In Sprint 1 and 2 we tried to tell whether a person or an agent wrote a skill, and each sprint added new signals. I underestimated how hard it would be to validate the labels. When we compared the reviewers' answers, they often disagreed, mostly on the skills labelled as written by a person.
 - The clearest thing the Sprint 2 data showed was copying: many skills were copies of skills from public collections. In a sprint meeting we brainstormed questions about copying, and each of us looked for existing research on similar problems.
 - What moved up: finding where each copy came from, what the copier changed, and whether the copy kept up with later updates. Studying updates had been an optional extra in Sprint 2; it became one of the main questions.
 - What we stopped: the unfinished authorship labelling and the search for more authorship signals. Because the team agreed this together, no one kept working on the old plan.
@@ -26,7 +26,6 @@
 ## What I learned
 
 - My idea of "done" changed. At first a stage was done when its code ran; later I saw that a change also meant updating the stage reports, tables, figures, slides and report text, so a change is done only when every place that uses its result is updated.
-- A sprint review that shows a failure is the right moment to change direction, not to add one more fix.
 - Brainstorming together helped us find external research and check whether we were going in the right direction.
 - A deadline forces a decision about scope. Writing down what we cut made the report honest about its limits.
 - Running a small sample first turned slow, risky runs into something we could plan around.
@@ -37,8 +36,6 @@
 
 ## What I would do differently
 
-- Record a change of direction in the issues as soon as the team agrees on it. Our decision was written down only after most of the new pipeline was built, so the old authorship and maintenance issues stayed open and the board did not show the real plan.
-- Write the stage issues at sprint planning, before the work starts, so they plan the sprint instead of only recording what was done.
-- Estimate the full run and the hand checks as their own tasks. The slow downloads, memory problems on large registries and late hand review took longer than writing the code.
-- Plan the hand checks and a second rater at the start of the sprint, so they are not left to one person at the end.
-- Ask a teammate to review each pull request, instead of merging the work as one large pull request.
+- I often wrote an issue after I’d built the stage, so it didn’t help me decide what to do first. Next time, I’d start by writing down one thing I want the stage to produce and how I’ll know it works on a small sample.
+- I would be more realistic about how much I can finish in one sprint, including the time to check the results and update the documentation. When time starts to run out, I would cut a lower-priority task earlier, so the most important work gets finished.
+- I put several stages into one large pull request. Next time, I’d open a separate pull request for each stage and include the checks I ran so it’s easier to review.

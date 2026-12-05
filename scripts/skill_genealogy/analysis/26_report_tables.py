@@ -138,7 +138,7 @@ def data_counts(con) -> pd.DataFrame:
 
 
 def downloads(con) -> pd.DataFrame:
-    """Repositories cloned, file-change records and texts kept, for both downloads.
+    """Repositories selected and downloaded, file-change records and texts kept, for both downloads.
 
     Text size is the summed length of the stored texts in bytes, shown in GB (10^9).
     """
@@ -151,10 +151,10 @@ def downloads(con) -> pd.DataFrame:
         texts, size = con.execute(f"""SELECT count(*), sum(strlen(text))
             FROM read_parquet('{folder / prefix}_texts.parquet')""").fetchone()
         rows.append([name, cloned, ok, changes, texts, round(size / 1e9, 1)])
-    df = pd.DataFrame(rows, columns=["download", "repositories_cloned", "repositories_still_online",
-                                     "file_change_records", "texts", "text_size_gb"])
+    df = pd.DataFrame(rows, columns=["download", "repositories_selected", "repositories_downloaded",
+                                     "file_change_records", "texts", "stored_text_gb"])
     total = df.drop(columns="download").sum()
-    total["text_size_gb"] = round(total["text_size_gb"], 1)
+    total["stored_text_gb"] = round(total["stored_text_gb"], 1)
     df.loc[len(df)] = ["Total", *total.tolist()]
     return df
 
@@ -209,18 +209,19 @@ def planted_checks(con) -> pd.DataFrame:
         ("Exact, renamed, or 30% lines added", LIGHT, "right source"),
         ("10% of lines deleted", ["delete10_old"], "right source"),
         ("Sections reordered", ["reorder_old"], "right source"),
-        ("30% or more of the text cut", HEAVY, "found (the line check's limit)"),
+        ("30% or more of the text cut", HEAVY, "right source; count = any link"),
     ]:
         n, ok = part(kinds)
-        rows.append([label, n, pct(ok / n), None, measure])
+        linked = int(df[df.kind.isin(kinds)].linked.sum()) if kinds is HEAVY else None
+        rows.append([label, n, pct(ok / n), linked, measure])
     neg = df[df.kind.isin(NEGATIVE)]
-    rows.append(["Texts that are not copies", int(neg.planted.sum()), None, int(neg.linked.sum()), "wrong links"])
+    rows.append(["Negative controls (reworded, template only, 70% cut)", int(neg.planted.sum()), None, int(neg.linked.sum()), "wrong links"])
     linked_ok = int(df.link_correct.sum())
     rows.append(["Planted copies linked to the right source", linked_ok,
                  pct(df.state_correct.sum() / linked_ok), None, "right state (stale, up to date...)"])
     missed = int(pd.read_parquet(MISSED, columns=["passes"]).passes.sum())
-    rows.append(["Random texts with no source: copies we missed", MISSED_SAMPLE,
-                 round(100 * missed / MISSED_SAMPLE, 2), missed, "missed copies"])
+    rows.append(["Random texts with no source: candidate missed copies", MISSED_SAMPLE,
+                 round(100 * missed / MISSED_SAMPLE, 2), missed, "candidate missed copies"])
     return pd.DataFrame(rows, columns=["check", "tested", "result_pct", "result_count", "result_measure"])
 
 
@@ -399,6 +400,22 @@ def update_timing(con) -> pd.DataFrame:
                                  "repos_updating_on_release_day", "median_lag_days_other_repos"])
 
 
+def arrival_groups(con) -> pd.DataFrame:
+    """Copy files with a known arrival commit, by how many skill folders that commit added."""
+    df = pd.read_csv(RESULTS / "rq1_arrival_groups.csv")
+    df = df[df.arrival_group.isin(["chosen", "small_set", "bundle"])].copy()
+    known = df.files.sum()
+    return pd.DataFrame({
+        "arrival_group": df.arrival_group,
+        "folders_added_in_commit": df.arrival_group.map(
+            {"chosen": "1-4", "small_set": "5-19", "bundle": "20 or more"}),
+        "files": df.files,
+        "share_pct": (df.files / known).map(pct),
+        "repos": df.repos,
+        "first_commit_pct": (df.arrived_in_first_commit / df.folders).map(pct),
+    })
+
+
 def stale_by_arrival(con) -> pd.DataFrame:
     df = pd.read_csv(RESULTS / "rq3_stale_cutoffs.csv")
     df = _by_arrival(df[df.cutoff_days == 30])
@@ -552,6 +569,7 @@ TABLES: dict[str, Callable] = {
     "s3_downloads": downloads,
     "s3_presence": presence,
     "s6_1_link_types": link_types,
+    "s6_1_arrival_groups": arrival_groups,
     "s6_3_recall_proven": recall_proven,
     "s6_3_planted_checks": planted_checks,
     "s6_4_change_states": change_states,

@@ -9,7 +9,11 @@ For links, risky scripts and the version held, every case is one the code linked
 flagged or chose, so the agreement is the rule's precision. For the other rules both of
 the code's answers have a stratum, so the two rows show precision and misses.
 
-Read-only. Writes ``results/skill_genealogy/report_tables/s6_9_hand_review.csv``.
+A second table, ``s6_9_hand_review_summary.csv``, adds the strata of each rule and question
+into the rows of the final report's rule review table (agree, disagree and unsure counts).
+
+Read-only. Writes ``results/skill_genealogy/report_tables/s6_9_hand_review.csv`` and
+``s6_9_hand_review_summary.csv``.
 
 Run: ``.venv/bin/python scripts/skill_genealogy/analysis/27_hand_review.py``
 """
@@ -23,6 +27,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "results" / "skill_genealogy" / "report_tables" / "s6_9_hand_review.csv"
+SUMMARY_OUT = OUT.with_name("s6_9_hand_review_summary.csv")
 
 
 def _load_score():
@@ -93,6 +98,42 @@ def hand_review_table() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# Rows of the final report table: (label, case type, question, strata or None for all).
+SUMMARY_ROWS = [
+    ("Near link, close to the 0.80 cutoff", "link_near", "same_skill", ["edge"]),
+    ("Near link, away from the cutoff", "link_near", "same_skill", ["random"]),
+    ("Contained link", "link_contained", "contains_skill", None),
+    ("Names its source, code says yes", "names_source", "names_source", ["rule_yes"]),
+    ("Names its source, code says no", "names_source", "names_source", ["rule_no"]),
+    ("Copy change, 5% rule", "copy_change", "change_level", None),
+    ("Copy change, command or network added", "copy_change", "adds_command_network", None),
+    ("Risk flags on a script", "risky_script", "gains_capability", None),
+    ("Version held is the closest earlier one", "held_version", "holds_version", None),
+    ("Registry update, fix rule", "registry_update", "is_fix", None),
+    ("Registry update, 5% rule", "registry_update", "changes_behaviour", None),
+    ("Registry update, command, network or script added", "registry_update",
+     "adds_command_network_script", None),
+]  # fmt: skip
+
+
+def summary_table() -> pd.DataFrame:
+    """One row per rule and question, strata added up: cases, agree, disagree, unsure."""
+    score = _load_score()
+    sample, raters = score.load()
+    scores = pd.concat([score.score_rater(sample, a, r) for r, a in raters.items()])
+    rows = []
+    for label, case_type, question, strata in SUMMARY_ROWS:
+        part = scores[(scores.case_type == case_type) & (scores.question == question)]
+        if strata is not None:
+            part = part[part.stratum.isin(strata)]
+        rows.append({
+            "rule": label, "cases": int(part.cases.sum()), "agree": int(part.agree.sum()),
+            "disagree": int(part.compared.sum() - part.agree.sum()),
+            "unsure": int(part.rater_unsure.sum()),
+        })  # fmt: skip
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
     table = hand_review_table()
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -100,6 +141,10 @@ def main() -> None:
     pd.set_option("display.width", 220)
     print(table.drop(columns=["rule", "result_checked"]).to_string(index=False))
     print(f"\nWrote {OUT.relative_to(ROOT)}")
+    summary = summary_table()
+    summary.to_csv(SUMMARY_OUT, index=False)
+    print(summary.to_string(index=False))
+    print(f"\nWrote {SUMMARY_OUT.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
